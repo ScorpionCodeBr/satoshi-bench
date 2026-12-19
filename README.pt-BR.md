@@ -43,3 +43,14 @@ python -m satoshi_bench.cli run --profiles profiles.json --out-json report.json
 
 Toda proposta sai com `requires_human_approval: true`. Relatórios ou arquivos
 de calibração adulterados são recusados pelo `sha256` canônico.
+
+## Simulador Econômico do OnionCoin v0.2 (Economia de Tokens de IA)
+
+Simula deterministicamente o ponto de equilíbrio (*break-even*) de validadores
+sem inflação (`QC Fee Split`), capacidade de tokens de LLM por stream
+(`4096 * 512 = 2.097.152` tokens) e resiliência contra exaustão de unidades sob
+queima severa:
+
+```bash
+python -m satoshi_bench.cli onion-economics --out-json onion_econ.json --out-html onion_econ.html
+```

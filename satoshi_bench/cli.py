@@ -17,6 +17,7 @@ from .calibration import (
     load_verified_report,
     render_calibration_html,
 )
+from .onion_economics import render_onioncoin_html, simulate_onioncoin_economics
 
 
 def _dump(obj) -> str:
@@ -48,6 +49,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_apply.add_argument("calibration", help="Arquivo satoshi-bench-calibration-v1")
     p_apply.add_argument("--approve", required=True, help="IDs aprovados separados por vírgula")
     p_apply.add_argument("--out", required=True, help="Gravar satoshi-bench-profiles-v1")
+
+    p_onion = sub.add_parser(
+        "onion-economics",
+        help="Simula viabilidade econômica determinística do OnionCoin v0.2 (QC Fee Split + tokens IA)",
+    )
+    p_onion.add_argument("--out-json", help="Gravar satoshi-bench-onioncoin-economics-v1")
+    p_onion.add_argument("--out-html", help="Gravar relatório HTML offline")
     return parser
 
 
@@ -88,6 +96,17 @@ def main(argv: list[str] | None = None) -> int:
             out = apply_proposals(cal, ids)
             Path(args.out).write_text(_dump(out), encoding="utf-8")
             print(f"Perfis aprovados gravados em {args.out} (sha256 {out['sha256']})")
+            return 0
+
+        if args.command == "onion-economics":
+            rep = simulate_onioncoin_economics()
+            serialized = _dump(rep)
+            if args.out_json:
+                Path(args.out_json).write_text(serialized, encoding="utf-8")
+            else:
+                print(serialized, end="")
+            if args.out_html:
+                Path(args.out_html).write_text(render_onioncoin_html(rep), encoding="utf-8")
             return 0
     except (CalibrationError, KeyError, ValueError) as exc:
         print(f"Erro: {exc}", file=sys.stderr)
