@@ -20,3 +20,37 @@ Os perfis de `DEFAULT_PROFILES` são **parâmetros estilizados de colateralizaç
 
 ## Licença
 MIT
+
+## Calibração Determinística (`v0.2`)
+
+O Satoshi Bench nunca se autoajusta em silêncio. Ele segue o ciclo auditável
+**detectar -> provar -> propor -> aprovar** usando relatórios reais
+(`schema_version: 1`) dos projetos irmãos (`satoshi-dollar`,
+`btcdown-inverse-token`, `satoshi-mirror`):
+
+```bash
+# 1. Valida o SHA-256 dos relatórios, compara cenários e gera propostas
+python -m satoshi_bench.cli calibrate stress.json drag.json \
+  --out-json calibration.json --out-html calibration.html
+
+# 2. Aplica SOMENTE os IDs aprovados explicitamente por um humano
+python -m satoshi_bench.cli apply calibration.json \
+  --approve satoshi-dollar.liquidation_cr --out profiles.json
+
+# 3. Roda o benchmark usando o conjunto de perfis aprovado
+python -m satoshi_bench.cli run --profiles profiles.json --out-json report.json
+```
+
+Toda proposta sai com `requires_human_approval: true`. Relatórios ou arquivos
+de calibração adulterados são recusados pelo `sha256` canônico.
+
+## Simulador Econômico do OnionCoin v0.2 (Economia de Tokens de IA)
+
+Simula deterministicamente o ponto de equilíbrio (*break-even*) de validadores
+sem inflação (`QC Fee Split`), capacidade de tokens de LLM por stream
+(`4096 * 512 = 2.097.152` tokens) e resiliência contra exaustão de unidades sob
+queima severa:
+
+```bash
+python -m satoshi_bench.cli onion-economics --out-json onion_econ.json --out-html onion_econ.html
+```
