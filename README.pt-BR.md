@@ -20,3 +20,26 @@ Os perfis de `DEFAULT_PROFILES` são **parâmetros estilizados de colateralizaç
 
 ## Licença
 MIT
+
+## Calibração Determinística (`v0.2`)
+
+O Satoshi Bench nunca se autoajusta em silêncio. Ele segue o ciclo auditável
+**detectar -> provar -> propor -> aprovar** usando relatórios reais
+(`schema_version: 1`) dos projetos irmãos (`satoshi-dollar`,
+`btcdown-inverse-token`, `satoshi-mirror`):
+
+```bash
+# 1. Valida o SHA-256 dos relatórios, compara cenários e gera propostas
+python -m satoshi_bench.cli calibrate stress.json drag.json \
+  --out-json calibration.json --out-html calibration.html
+
+# 2. Aplica SOMENTE os IDs aprovados explicitamente por um humano
+python -m satoshi_bench.cli apply calibration.json \
+  --approve satoshi-dollar.liquidation_cr --out profiles.json
+
+# 3. Roda o benchmark usando o conjunto de perfis aprovado
+python -m satoshi_bench.cli run --profiles profiles.json --out-json report.json
+```
+
+Toda proposta sai com `requires_human_approval: true`. Relatórios ou arquivos
+de calibração adulterados são recusados pelo `sha256` canônico.
