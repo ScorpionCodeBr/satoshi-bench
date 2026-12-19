@@ -2,16 +2,21 @@
 
 [English](README.md) | **Português**
 
-Laboratório comparativo determinístico de stress econômico para protocolos lastreados em Bitcoin (**`satoshi-dollar`**, **`satoshi-forex-dex`**, **`satoshi-mirror`**, **`bitchem-niv`** e **`btcdown-inverse-token`**).
+O **Satoshi Bench** é um **laboratório comparativo determinístico de stress econômico** para protocolos lastreados em Bitcoin do ecossistema ScorpionCodeBr (**`satoshi-dollar`**, **`satoshi-forex-dex`**, **`satoshi-mirror`**, **`bitchem-niv`** e **`btcdown-inverse-token`**).
 
-- Aritmética exata com `Decimal` (zero dependências externas, Python 3.10+).
-- Choques padronizados de BTC (`-15%`, `-30%`, `-50%`, `-70%`, `+30%`, `+50%`) e simulação de decaimento por volatilidade lateral (30 dias, `±5%`/dia).
-- Gera JSON canônico com `sha256` embutido (verificável offline pelo `cypherverify`) e relatório HTML estático offline.
+## Para que serve na prática
+Em vez de testar cada protocolo isoladamente com premissas diferentes, o Satoshi Bench submete todos aos **mesmos choques padronizados de preço** usando aritmética exata (`Decimal`, zero dependências externas, Python 3.10+):
+- **Choques direcionais de BTC:** `-15%`, `-30%`, `-50%`, `-70%`, `+30%` e `+50%`, classificando cada perfil como `healthy`, `liquidate` ou `insolvent` e calculando o déficit residual (`deficit_ratio`).
+- **Decaimento por volatilidade lateral (*volatility drag*):** simula 30 dias alternando `±5%`/dia para comparar o retorno acumulado do BTC contra um token inverso `-1x` rebalanceado diariamente.
+- **Saída auditável offline:** gera um JSON canônico com `sha256` embutido (verificável offline pelo **`cypherverify`**) e um relatório **HTML estático** legível sem internet.
 
 ## Uso
 ```bash
 python3 -m satoshi_bench.cli run --out-json report.json --out-html report.html
 ```
+
+## Limite honesto da v0.1.0
+Os perfis de `DEFAULT_PROFILES` são **parâmetros estilizados de colateralização e liquidação** para comparação lado a lado. Eles **não executam ainda** os motores completos ou contratos Solidity/Rust de cada repositório individual — portanto, o relatório serve para análise comparativa e educativa, não como auditoria formal ou recomendação financeira.
 
 ## Licença
 MIT
