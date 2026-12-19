@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "satoshi-bench"
+version = "0.1.0"
+description = "Deterministic comparative economic stress-testing benchmark for Bitcoin-backed protocols."
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+satoshi-bench = "satoshi_bench.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["satoshi_bench*"]
