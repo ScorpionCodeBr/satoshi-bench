@@ -1,0 +1,295 @@
+{
+  "rows": [
+    {
+      "deficit_ratio": "0.0000",
+      "initial_cr": "1.5000",
+      "name": "Satoshi Dollar (DLC/ZK)",
+      "post_shock_cr": "1.2750",
+      "protocol": "satoshi-dollar",
+      "shock_pct": "-15.00",
+      "status": "healthy"
+    },
+    {
+      "deficit_ratio": "0.0000",
+      "initial_cr": "1.5000",
+      "name": "Satoshi Dollar (DLC/ZK)",
+      "post_shock_cr": "1.0500",
+      "protocol": "satoshi-dollar",
+      "shock_pct": "-30.00",
+      "status": "liquidate"
+    },
+    {
+      "deficit_ratio": "0.2500",
+      "initial_cr": "1.5000",
+      "name": "Satoshi Dollar (DLC/ZK)",
+      "post_shock_cr": "0.7500",
+      "protocol": "satoshi-dollar",
+      "shock_pct": "-50.00",
+      "status": "insolvent"
+    },
+    {
+      "deficit_ratio": "0.5500",
+      "initial_cr": "1.5000",
+      "name": "Satoshi Dollar (DLC/ZK)",
+      "post_shock_cr": "0.4500",
+      "protocol": "satoshi-dollar",
+      "shock_pct": "-70.00",
+      "status": "insolvent"
+    },
+    {
+      "deficit_ratio": "0.0000",
+      "initial_cr": "1.5000",
+      "name": "Satoshi Dollar (DLC/ZK)",
+      "post_shock_cr": "1.9500",
+      "protocol": "satoshi-dollar",
+      "shock_pct": "30.00",
+      "status": "healthy"
+    },
+    {
+      "deficit_ratio": "0.0000",
+      "initial_cr": "1.5000",
+      "name": "Satoshi Dollar (DLC/ZK)",
+      "post_shock_cr": "2.2500",
+      "protocol": "satoshi-dollar",
+      "shock_pct": "50.00",
+      "status": "healthy"
+    },
+    {
+      "deficit_ratio": "0.0000",
+      "initial_cr": "1.6000",
+      "name": "Satoshi Forex DEX (SATX)",
+      "post_shock_cr": "1.3600",
+      "protocol": "satoshi-forex-dex",
+      "shock_pct": "-15.00",
+      "status": "healthy"
+    },
+    {
+      "deficit_ratio": "0.0000",
+      "initial_cr": "1.6000",
+      "name": "Satoshi Forex DEX (SATX)",
+      "post_shock_cr": "1.1200",
+      "protocol": "satoshi-forex-dex",
+      "shock_pct": "-30.00",
+      "status": "liquidate"
+    },
+    {
+      "deficit_ratio": "0.2000",
+      "initial_cr": "1.6000",
+      "name": "Satoshi Forex DEX (SATX)",
+      "post_shock_cr": "0.8000",
+      "protocol": "satoshi-forex-dex",
+      "shock_pct": "-50.00",
+      "status": "insolvent"
+    },
+    {
+      "deficit_ratio": "0.5200",
+      "initial_cr": "1.6000",
+      "name": "Satoshi Forex DEX (SATX)",
+      "post_shock_cr": "0.4800",
+      "protocol": "satoshi-forex-dex",
+      "shock_pct": "-70.00",
+      "status": "insolvent"
+    },
+    {
+      "deficit_ratio": "0.0000",
+      "initial_cr": "1.6000",
+      "name": "Satoshi Forex DEX (SATX)",
+      "post_shock_cr": "2.0800",
+      "protocol": "satoshi-forex-dex",
+      "shock_pct": "30.00",
+      "status": "healthy"
+    },
+    {
+      "deficit_ratio": "0.0000",
+      "initial_cr": "1.6000",
+      "name": "Satoshi Forex DEX (SATX)",
+      "post_shock_cr": "2.4000",
+      "protocol": "satoshi-forex-dex",
+      "shock_pct": "50.00",
+      "status": "healthy"
+    },
+    {
+      "deficit_ratio": "0.0000",
+      "initial_cr": "1.7500",
+      "name": "Satoshi Mirror (Synthetic)",
+      "post_shock_cr": "1.4875",
+      "protocol": "satoshi-mirror",
+      "shock_pct": "-15.00",
+      "status": "healthy"
+    },
+    {
+      "deficit_ratio": "0.0000",
+      "initial_cr": "1.7500",
+      "name": "Satoshi Mirror (Synthetic)",
+      "post_shock_cr": "1.2250",
+      "protocol": "satoshi-mirror",
+      "shock_pct": "-30.00",
+      "status": "healthy"
+    },
+    {
+      "deficit_ratio": "0.1250",
+      "initial_cr": "1.7500",
+      "name": "Satoshi Mirror (Synthetic)",
+      "post_shock_cr": "0.8750",
+      "protocol": "satoshi-mirror",
+      "shock_pct": "-50.00",
+      "status": "insolvent"
+    },
+    {
+      "deficit_ratio": "0.4750",
+      "initial_cr": "1.7500",
+      "name": "Satoshi Mirror (Synthetic)",
+      "post_shock_cr": "0.5250",
+      "protocol": "satoshi-mirror",
+      "shock_pct": "-70.00",
+      "status": "insolvent"
+    },
+    {
+      "deficit_ratio": "0.0000",
+      "initial_cr": "1.7500",
+      "name": "Satoshi Mirror (Synthetic)",
+      "post_shock_cr": "2.2750",
+      "protocol": "satoshi-mirror",
+      "shock_pct": "30.00",
+      "status": "healthy"
+    },
+    {
+      "deficit_ratio": "0.0000",
+      "initial_cr": "1.7500",
+      "name": "Satoshi Mirror (Synthetic)",
+      "post_shock_cr": "2.6250",
+      "protocol": "satoshi-mirror",
+      "shock_pct": "50.00",
+      "status": "healthy"
+    },
+    {
+      "deficit_ratio": "0.0000",
+      "initial_cr": "2.0000",
+      "name": "BitChem / NIV",
+      "post_shock_cr": "1.7000",
+      "protocol": "bitchem-niv",
+      "shock_pct": "-15.00",
+      "status": "healthy"
+    },
+    {
+      "deficit_ratio": "0.0000",
+      "initial_cr": "2.0000",
+      "name": "BitChem / NIV",
+      "post_shock_cr": "1.4000",
+      "protocol": "bitchem-niv",
+      "shock_pct": "-30.00",
+      "status": "healthy"
+    },
+    {
+      "deficit_ratio": "0.0000",
+      "initial_cr": "2.0000",
+      "name": "BitChem / NIV",
+      "post_shock_cr": "1.0000",
+      "protocol": "bitchem-niv",
+      "shock_pct": "-50.00",
+      "status": "liquidate"
+    },
+    {
+      "deficit_ratio": "0.4000",
+      "initial_cr": "2.0000",
+      "name": "BitChem / NIV",
+      "post_shock_cr": "0.6000",
+      "protocol": "bitchem-niv",
+      "shock_pct": "-70.00",
+      "status": "insolvent"
+    },
+    {
+      "deficit_ratio": "0.0000",
+      "initial_cr": "2.0000",
+      "name": "BitChem / NIV",
+      "post_shock_cr": "2.6000",
+      "protocol": "bitchem-niv",
+      "shock_pct": "30.00",
+      "status": "healthy"
+    },
+    {
+      "deficit_ratio": "0.0000",
+      "initial_cr": "2.0000",
+      "name": "BitChem / NIV",
+      "post_shock_cr": "3.0000",
+      "protocol": "bitchem-niv",
+      "shock_pct": "50.00",
+      "status": "healthy"
+    },
+    {
+      "deficit_ratio": "0.0000",
+      "initial_cr": "2.0000",
+      "inverse_nav_factor": "1.1500",
+      "name": "BTCDOWN (-1x Vault 2x NAV)",
+      "post_shock_cr": "1.7000",
+      "protocol": "btcdown-inverse",
+      "shock_pct": "-15.00",
+      "status": "healthy"
+    },
+    {
+      "deficit_ratio": "0.0000",
+      "initial_cr": "2.0000",
+      "inverse_nav_factor": "1.3000",
+      "name": "BTCDOWN (-1x Vault 2x NAV)",
+      "post_shock_cr": "1.4000",
+      "protocol": "btcdown-inverse",
+      "shock_pct": "-30.00",
+      "status": "healthy"
+    },
+    {
+      "deficit_ratio": "0.0000",
+      "initial_cr": "2.0000",
+      "inverse_nav_factor": "1.5000",
+      "name": "BTCDOWN (-1x Vault 2x NAV)",
+      "post_shock_cr": "1.0000",
+      "protocol": "btcdown-inverse",
+      "shock_pct": "-50.00",
+      "status": "healthy"
+    },
+    {
+      "deficit_ratio": "0.0000",
+      "initial_cr": "2.0000",
+      "inverse_nav_factor": "1.7000",
+      "name": "BTCDOWN (-1x Vault 2x NAV)",
+      "post_shock_cr": "0.6000",
+      "protocol": "btcdown-inverse",
+      "shock_pct": "-70.00",
+      "status": "liquidate"
+    },
+    {
+      "deficit_ratio": "0.0000",
+      "initial_cr": "2.0000",
+      "inverse_nav_factor": "0.7000",
+      "name": "BTCDOWN (-1x Vault 2x NAV)",
+      "post_shock_cr": "2.6000",
+      "protocol": "btcdown-inverse",
+      "shock_pct": "30.00",
+      "status": "healthy"
+    },
+    {
+      "deficit_ratio": "0.0000",
+      "initial_cr": "2.0000",
+      "inverse_nav_factor": "0.5000",
+      "name": "BTCDOWN (-1x Vault 2x NAV)",
+      "post_shock_cr": "3.0000",
+      "protocol": "btcdown-inverse",
+      "shock_pct": "50.00",
+      "status": "healthy"
+    }
+  ],
+  "schema": "satoshi-bench-report-v1",
+  "sha256": "835d43291c902f8ff359a81f87eb597b77f27a795fe1c6b4a32a89e5b6f1e08b",
+  "sideways_30d_5pct": {
+    "btc_nav": "0.9631",
+    "days": "30",
+    "ideal_linear_inverse": "1.0369",
+    "inverse_1x_nav": "0.9631",
+    "volatility_drag": "-0.0737"
+  },
+  "summary": {
+    "healthy": 19,
+    "insolvent": 7,
+    "liquidate": 4,
+    "total_scenarios": 30
+  }
+}
