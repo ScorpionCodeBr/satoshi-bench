@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+import pytest
+
 from satoshi_bench.benchmark import (
     DEFAULT_PROFILES,
     evaluate_shock,
