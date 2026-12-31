@@ -15,8 +15,19 @@ Em vez de testar cada protocolo isoladamente com premissas diferentes, o Satoshi
 python3 -m satoshi_bench.cli run --out-json report.json --out-html report.html
 ```
 
-## Limite honesto da v0.1.0
-Os perfis de `DEFAULT_PROFILES` são **parâmetros estilizados de colateralização e liquidação** para comparação lado a lado. Eles **não executam ainda** os motores completos ou contratos Solidity/Rust de cada repositório individual — portanto, o relatório serve para análise comparativa e educativa, não como auditoria formal ou recomendação financeira.
+## Limite honesto (atualizado na v0.2.0)
+Os perfis de `DEFAULT_PROFILES` são **parâmetros estilizados de colateralização e liquidação** para comparação lado a lado. Desde a v0.2.0, um perfil — o **`satoshi-dollar`** — também pode ser executado pelo **motor de stress real** do repositório irmão (ver *Comparação com o Motor Real* abaixo); os outros quatro perfis **ainda não executam** os motores completos ou contratos Solidity/Rust de seus repositórios. Portanto, todo o relatório serve para análise comparativa e educativa, não como auditoria formal ou recomendação financeira.
+
+## Comparação com o Motor Real (`v0.2`)
+Para o `satoshi-dollar`, o satoshi-bench carrega e **executa** o `prototype/tools/stress_matrix.py` do próprio repositório irmão (aritmética exata com `Fraction`), verifica de forma independente o SHA-256 do relatório do motor e emite uma comparação lado a lado com hash (`satoshi-bench-real-engine-v1`) contra o perfil estilizado:
+
+```bash
+# Checkout do irmão esperado ao lado deste repo (ou defina SATOSHI_BENCH_SIBLINGS_ROOT)
+python3 -m satoshi_bench.cli real-engine --profile satoshi-dollar \
+  --out-json real-engine.json --out-md real-engine.md
+```
+
+Relatório versionado: [`docs/real-engine-satoshi-dollar.md`](docs/real-engine-satoshi-dollar.md). Achado principal: num choque de -15% no BTC, o perfil estilizado reporta `healthy` enquanto o motor real do SATD reporta `liquidate` — a razão mínima de colateral do motor é 1,50, e não os 1,10 estilizados (5/6 status coincidem; o CR pós-choque coincide em todas as linhas). As fatias dos demais perfis estão na fila.
 
 ## Licença
 MIT

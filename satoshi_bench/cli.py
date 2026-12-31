@@ -18,6 +18,11 @@ from .calibration import (
     render_calibration_html,
 )
 from .onion_economics import render_onioncoin_html, simulate_onioncoin_economics
+from .real_engines import (
+    RealEngineUnavailable,
+    compare_satd,
+    render_comparison_markdown,
+)
 
 
 def _dump(obj) -> str:
@@ -49,6 +54,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_apply.add_argument("calibration", help="Arquivo satoshi-bench-calibration-v1")
     p_apply.add_argument("--approve", required=True, help="IDs aprovados separados por vírgula")
     p_apply.add_argument("--out", required=True, help="Gravar satoshi-bench-profiles-v1")
+
+    p_real = sub.add_parser(
+        "real-engine",
+        help="Executa o motor REAL de um projeto irmão e compara com o perfil estilizado",
+    )
+    p_real.add_argument("--profile", default="satoshi-dollar",
+                        help="Perfil com fatia de motor real (hoje: satoshi-dollar)")
+    p_real.add_argument("--out-json", help="Gravar satoshi-bench-real-engine-v1")
+    p_real.add_argument("--out-md", help="Gravar relatório Markdown da comparação")
 
     p_onion = sub.add_parser(
         "onion-economics",
@@ -98,6 +112,28 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Perfis aprovados gravados em {args.out} (sha256 {out['sha256']})")
             return 0
 
+        if args.command == "real-engine":
+            if args.profile != "satoshi-dollar":
+                raise RealEngineUnavailable(
+                    f"real-engine slice not implemented yet for {args.profile!r}; "
+                    "available: satoshi-dollar"
+                )
+            comparison = compare_satd()
+            if args.out_json:
+                Path(args.out_json).write_text(_dump(comparison), encoding="utf-8")
+            if args.out_md:
+                Path(args.out_md).write_text(
+                    render_comparison_markdown(comparison), encoding="utf-8"
+                )
+            if not args.out_json and not args.out_md:
+                print(_dump(comparison), end="")
+            s = comparison["summary"]
+            print(
+                f"real-engine {args.profile}: {s['status_matches']}/{s['total_scenarios']} "
+                f"status matches vs stylized | sha256 {comparison['sha256']}"
+            )
+            return 0
+
         if args.command == "onion-economics":
             rep = simulate_onioncoin_economics()
             serialized = _dump(rep)
@@ -108,7 +144,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.out_html:
                 Path(args.out_html).write_text(render_onioncoin_html(rep), encoding="utf-8")
             return 0
-    except (CalibrationError, KeyError, ValueError) as exc:
+    except (CalibrationError, KeyError, ValueError, RealEngineUnavailable) as exc:
         print(f"Erro: {exc}", file=sys.stderr)
         return 2
     return 1

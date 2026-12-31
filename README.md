@@ -15,8 +15,19 @@ Instead of testing each protocol separately with different assumptions, Satoshi 
 python3 -m satoshi_bench.cli run --out-json report.json --out-html report.html
 ```
 
-## Honest limitation of v0.1.0
-`DEFAULT_PROFILES` uses **stylized collateralization and liquidation parameters** for side-by-side comparison. It does **not yet execute** the full simulation engines or Solidity/Rust contracts of each individual repository — treat the output as comparative/educational analysis, not as a formal audit or financial advice.
+## Honest limitation (updated in v0.2.0)
+`DEFAULT_PROFILES` uses **stylized collateralization and liquidation parameters** for side-by-side comparison. Since v0.2.0, one profile — **`satoshi-dollar`** — can also be run through the sibling repository's **real stress engine** (see *Real Engine Comparison* below); the other four profiles still do **not** execute the full simulation engines or Solidity/Rust contracts of their repositories. Treat all output as comparative/educational analysis, not as a formal audit or financial advice.
+
+## Real Engine Comparison (`v0.2`)
+For `satoshi-dollar`, satoshi-bench loads and **executes** the sibling repo's own `prototype/tools/stress_matrix.py` (exact `Fraction` arithmetic), independently verifies the engine report's SHA-256, and emits a hashed side-by-side comparison (`satoshi-bench-real-engine-v1`) against the stylized profile:
+
+```bash
+# Sibling checkout expected next to this repo (or set SATOSHI_BENCH_SIBLINGS_ROOT)
+python3 -m satoshi_bench.cli real-engine --profile satoshi-dollar \
+  --out-json real-engine.json --out-md real-engine.md
+```
+
+Checked-in report: [`docs/real-engine-satoshi-dollar.md`](docs/real-engine-satoshi-dollar.md). Headline finding: at a -15% BTC shock the stylized profile reports `healthy` while SATD's real engine reports `liquidate` — the engine's minimum collateral ratio is 1.50, not the stylized 1.10 (5/6 status matches; post-shock CR agrees on every row). Slices for the remaining profiles are queued.
 
 ## License
 MIT

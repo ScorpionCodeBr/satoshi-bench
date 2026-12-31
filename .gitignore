@@ -5,3 +5,4 @@ dist/
 build/
 *.egg-info/
 .ruff_cache/
+.venv/
