@@ -48,3 +48,14 @@ def test_html_render_and_cli_outputs(tmp_path):
     out_html = tmp_path / "bench.html"
     assert main(["run", "--out-json", str(out_json), "--out-html", str(out_html)]) == 0
     assert out_json.exists() and out_html.exists()
+
+
+def test_onioncoin_economics_validation():
+    from satoshi_bench.onion_economics import OnionEconomicParams, simulate_onioncoin_economics
+    import pytest
+    with pytest.raises(ValueError, match="qc_signers deve estar entre"):
+        simulate_onioncoin_economics(OnionEconomicParams(qc_signers=0))
+    with pytest.raises(ValueError, match="max_steps fora do limite"):
+        simulate_onioncoin_economics(OnionEconomicParams(max_steps=0))
+    with pytest.raises(ValueError, match="tokens_per_step e fee_nano_per_open devem ser positivos"):
+        simulate_onioncoin_economics(OnionEconomicParams(fee_nano_per_open=0))
