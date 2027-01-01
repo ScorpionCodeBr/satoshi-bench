@@ -16,7 +16,7 @@ python3 -m satoshi_bench.cli run --out-json report.json --out-html report.html
 ```
 
 ## Honest limitation (updated in v0.2.0)
-`DEFAULT_PROFILES` uses **stylized collateralization and liquidation parameters** for side-by-side comparison. Since v0.2.0, four profiles — **`satoshi-dollar`**, **`btcdown-inverse`**, **`satoshi-mirror`**, and **`bitchem-niv`** — can also be run through their sibling repositories' **real engines** (see *Real Engine Comparison* below); the remaining profile still does **not** execute the full simulation engines or Solidity/Rust contracts of its repository. Treat all output as comparative/educational analysis, not as a formal audit or financial advice.
+`DEFAULT_PROFILES` uses **stylized collateralization and liquidation parameters** for side-by-side comparison. Since v0.2.0, four profiles — **`satoshi-dollar`**, **`btcdown-inverse`**, **`satoshi-mirror`**, and **`bitchem-niv`** — can also be run through their sibling repositories' **real engines**, and the **OnionCoin** economics simulator can be run against its sibling's real behavioral oracle (see *Real Engine Comparison* below), completing ruler item 5's five named slices. One bench profile, `satoshi-forex-dex`, remains stylized-only, and no slice executes a sibling's full Solidity/Rust contract stack (the OnionCoin QC fee split, which is Rust-only in its sibling, is explicitly not executed). Treat all output as comparative/educational analysis, not as a formal audit or financial advice.
 
 ## Real Engine Comparison (`v0.2`)
 For `satoshi-dollar`, satoshi-bench loads and **executes** the sibling repo's own `prototype/tools/stress_matrix.py` (exact `Fraction` arithmetic), independently verifies the engine report's SHA-256, and emits a hashed side-by-side comparison (`satoshi-bench-real-engine-v1`) against the stylized profile:
@@ -54,7 +54,16 @@ python3 -m satoshi_bench.cli real-engine --profile bitchem-niv \
   --out-json real-engine.json --out-md real-engine.md
 ```
 
-Checked-in report: [`docs/real-engine-bitchem-niv.md`](docs/real-engine-bitchem-niv.md). Headline finding: the stylized profile (initial CR 2.00, liquidation CR 1.25) understates the real mechanism — real issuance requires 400% coverage, so at −50% the stylized profile already reports `liquidate` while the real engine is still fully covered (post-CR 2.0000, senior haircut zero), and at −70% the stylized profile reports `insolvent` with a 0.4000 deficit where the real senior claim is still covered in full; the senior haircut starts only after a 75% drop, and the sibling's own honest-limit probe at −80% (VOL wiped first, then a 0.2000 haircut) is reproduced by execution (4/6 status matches; both real engines agree on every row). The remaining item-5 slice is the OnionCoin simulator profile.
+Checked-in report: [`docs/real-engine-bitchem-niv.md`](docs/real-engine-bitchem-niv.md). Headline finding: the stylized profile (initial CR 2.00, liquidation CR 1.25) understates the real mechanism — real issuance requires 400% coverage, so at −50% the stylized profile already reports `liquidate` while the real engine is still fully covered (post-CR 2.0000, senior haircut zero), and at −70% the stylized profile reports `insolvent` with a 0.4000 deficit where the real senior claim is still covered in full; the senior haircut starts only after a 75% drop, and the sibling's own honest-limit probe at −80% (VOL wiped first, then a 0.2000 haircut) is reproduced by execution (4/6 status matches; both real engines agree on every row).
+
+For `onioncoin`, satoshi-bench executes the sibling repo's own Python behavioral oracle (`OnionCoin/reference/onion_bft_prototype_v2.py`, the sibling's declared source of truth: real Ed25519, integer-only consensus arithmetic) on fresh worlds — equivocation slashing (F7), the quadratic inactivity leak (F6), `SETTLE_COOP`, and the 4096-step anti-hash-bomb cap — and compares it against this repo's own stylized `onion-economics` simulator as a list of named checks (OnionCoin has no BTC-shock profile). The oracle emits no report digest and uses abstract units (bond 10000), so provenance is pinned by the SHA-256 of the executed engine file and every comparison is a scale-free ratio:
+
+```bash
+python3 -m satoshi_bench.cli real-engine --profile onioncoin \
+  --out-json real-engine.json --out-md real-engine.md
+```
+
+Checked-in report: [`docs/real-engine-onioncoin.md`](docs/real-engine-onioncoin.md). Headline finding: the hard invariants agree exactly (slashing burns 90% of the bond with 10% paid — not burned — to the whistleblower; cooperative settlement recalculates exactly 0 onion hashes; the cap is 4096 steps on both sides), but two stylized assumptions do not survive execution (4/6 checks match): the deflation stress burns one offline validator's full bond at once, while the real leak is cumulative (500 × age² per stalled round) and recovers the quorum after 6 rounds with each offline bond at 3000/10000 (70% burned, above the ejection line); and the simulator's 700-stream break-even rests on the QC fee split averaged over a 7-validator/5-signer rotation, while the Python oracle has no fee split at all (Rust-only in the sibling, not executed here) and its world has 4 validators — the break-even has no real-oracle counterpart. With this slice, ruler item 5's five named slices are complete.
 
 ## License
 MIT

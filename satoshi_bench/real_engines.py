@@ -73,6 +73,11 @@ _SIBLING_ENGINES: dict[str, tuple[str, str, str]] = {
         "simulator/hard_demo.py",
         "Pool",
     ),
+    "onioncoin": (
+        "OnionCoin",
+        "reference/onion_bft_prototype_v2.py",
+        "ChronoBondBFT",
+    ),
 }
 
 _STATUS_MAP = {"SOLVENT": "healthy", "LIQUIDATED": "liquidate", "INSOLVENT": "insolvent"}
@@ -1094,6 +1099,341 @@ def render_comparison_markdown_niv(comparison: dict[str, Any]) -> str:
         "`liquidate` state at all: the senior claim is either covered or",
         "haircut — the stylized middle label is an artifact of the bench's",
         "generic profile shape, not of the NIV mechanism.",
+        "",
+        "> " + comparison["honesty"],
+        "",
+    ]
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Item 5, slice 5: onioncoin x OnionCoin's REAL Python behavioral oracle.
+#
+# The sibling's declared source of truth (its AGENTS.md) is the executable
+# Python oracle ``reference/onion_bft_prototype_v2.py`` in the ``OnionCoin``
+# checkout: real Ed25519 signatures, zero dependencies, integer-only
+# consensus arithmetic. Unlike the other slices there is no BTC-shock
+# profile for OnionCoin in ``DEFAULT_PROFILES``: its bench counterpart is
+# this repo's own stylized economics simulator
+# (:mod:`satoshi_bench.onion_economics`). This slice therefore executes
+# the oracle's BFT economics -- equivocation slashing (F7), the quadratic
+# inactivity leak (F6), SETTLE_COOP with zero onion hashes, and the
+# 4096-step anti-hash-bomb cap -- and compares each outcome against what
+# the stylized simulator assumes, as a list of named checks.
+#
+# Honest gaps, recorded in the output, never hidden:
+# * the oracle has NO QC fee split (no ``distribute_qc_fee``, no
+#   ``validator_fee_rewards``): that rule exists only in the sibling's
+#   Rust engine, which this Python slice does not execute. The stylized
+#   simulator's 700-stream break-even (a rotation average over 7
+#   validators / 5 signers) therefore has NO real-oracle counterpart.
+# * the oracle's unit is abstract (bond 10_000 units); the stylized
+#   simulator scales the same ratios to nano-ONION (bond 10_000 ONION).
+#   All comparisons here are ratios, which are scale-free.
+# * the stylized deflation stress burns one offline validator's FULL
+#   bond as a single stress assumption; the real leak is cumulative over
+#   stalled rounds and, on the oracle's own recovery path (its test_5
+#   shape: 2 of 4 validators online), the quorum recovers after 6 rounds
+#   with each offline bond at 3_000 units -- 70% burned, not 100%, and
+#   no ejection (the ejection line is bond < required_bond // 10).
+# ---------------------------------------------------------------------------
+
+_ONION_ORACLE_WORLD_VALIDATORS = 4
+
+
+def _onion_slashing(module: Any) -> dict[str, Any]:
+    """Execute the oracle's F7 slashing on a fresh world (its test_4 shape)."""
+    v_keys, bft, ledger, _, _, (_, wb_pk) = module._make_world()
+    v0_sk, v0_pk = v_keys[0]
+    uid, t1, t2 = b"u" * 32, b"1" * 32, b"2" * 32
+    proof = module.EquivocationProof(
+        v0_pk, uid, t1, module._sign(v0_sk, module.vote_message(uid, t1)),
+        t2, module._sign(v0_sk, module.vote_message(uid, t2)),
+    )
+    bond_before = bft.validators[v0_pk].bond
+    burned, reward = bft.slash_equivocation(proof, wb_pk)
+    return {
+        "bond": bond_before,
+        "burned": burned,
+        "reward": reward,
+        "burn_fraction": _r4(Decimal(burned) / Decimal(bond_before)),
+        "reward_fraction": _r4(Decimal(reward) / Decimal(bond_before)),
+        "conservation_ok": burned + reward == bond_before,
+        "supply_ok": ledger.total_supply_check() == ledger.genesis_supply,
+        "slashed_and_inactive": bool(
+            bft.validators[v0_pk].slashed and not bft.validators[v0_pk].active
+        ),
+    }
+
+
+def _onion_leak(module: Any) -> dict[str, Any]:
+    """Execute the oracle's F6 quadratic leak (its test_5 recovery shape)."""
+    v_keys, bft, ledger, _, _, _ = module._make_world()
+    online = [pk for _, pk in v_keys[:2]]
+    rounds = 0
+    recovered = False
+    for _ in range(25):
+        rounds += 1
+        if bft.advance_round(online):
+            recovered = True
+            break
+    bonds = [bft.validators[pk].bond for _, pk in v_keys]
+    return {
+        "rounds_to_recovery": rounds,
+        "recovered": recovered,
+        "online_bonds": bonds[:2],
+        "offline_bonds": bonds[2:],
+        "online_untouched": all(b == 10_000 for b in bonds[:2]),
+        "offline_burned_per_validator": 10_000 - bonds[2],
+        "offline_burn_fraction": _r4(Decimal(10_000 - bonds[2]) / Decimal(10_000)),
+        "offline_ejected": any(not bft.validators[pk].active for _, pk in v_keys[2:]),
+        "total_burned_supply": bft.burned_supply,
+        "leak_base_penalty": bft.leak_base_penalty,
+        "leak_trigger_rounds": bft.leak_trigger_rounds,
+        "ejection_line": bft.required_bond // 10,
+        "supply_ok": ledger.total_supply_check() == ledger.genesis_supply,
+    }
+
+
+def _onion_coop_and_cap(module: Any) -> dict[str, Any]:
+    """Execute SETTLE_COOP (0 hashes) and the 4096-step cap on a fresh world."""
+    _, _, ledger, (psk, ppk), (qsk, qpk), _ = module._make_world()
+    uid, _chain = module._open(ledger, psk, ppk, qpk, step_value=5, max_steps=100)
+    before = ledger.onion_hashes_executed
+    msg = ledger._sign_msg(b"SETTLE_COOP", [uid, module._u64(300), module._u64(200), qpk, ppk])
+    ledger.settle_coop(uid, 300, 200, module._sign(psk, msg), module._sign(qsk, msg))
+    coop_hashes = ledger.onion_hashes_executed - before
+
+    cap_refused = False
+    try:
+        module._open(ledger, psk, ppk, qpk, max_steps=4097)
+    except module.ProtocolError:
+        cap_refused = True
+    return {
+        "coop_onion_hashes": coop_hashes,
+        "max_steps_over_cap_refused": cap_refused,
+        "supply_ok": ledger.total_supply_check() == ledger.genesis_supply,
+    }
+
+
+def run_onion_real_engine() -> dict[str, Any]:
+    """Run OnionCoin's real Python oracle economics on fresh worlds."""
+    module, path = _load_engine_module("onioncoin")
+    slashing = _onion_slashing(module)
+    leak = _onion_leak(module)
+    coop = _onion_coop_and_cap(module)
+    return {
+        "profile": "onioncoin",
+        "engine_file": str(path),
+        "engine_file_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+        "oracle_validators": _ONION_ORACLE_WORLD_VALIDATORS,
+        "oracle_required_bond": module.ChronoBondBFT.__dataclass_fields__[
+            "required_bond"
+        ].default,
+        "has_qc_fee_split": hasattr(module.ChronoBondBFT, "distribute_qc_fee"),
+        "slashing": slashing,
+        "leak": leak,
+        "coop_and_cap": coop,
+        "all_supply_ok": bool(
+            slashing["supply_ok"] and leak["supply_ok"] and coop["supply_ok"]
+        ),
+    }
+
+
+def compare_onion() -> dict[str, Any]:
+    """Side-by-side: stylized onion-economics simulator vs the real oracle."""
+    from .onion_economics import OnionEconomicParams, simulate_onioncoin_economics
+
+    stylized = simulate_onioncoin_economics()
+    params = OnionEconomicParams()
+    real = run_onion_real_engine()
+
+    bond_nano = params.required_bond_onions * 1_000_000_000
+    stylized_slash_burn_fraction = _r4(
+        Decimal(stylized["deflation_stress"]["total_burned_nano"]
+                - bond_nano  # offline leak part of the stylized stress
+                - 1_000 * 25_000 * (params.fee_nano_per_open % params.qc_signers))
+        / Decimal(2 * bond_nano)
+    )
+    checks = [
+        {
+            "check": "slashing_burn_fraction",
+            "stylized": stylized_slash_burn_fraction,
+            "real_engine": real["slashing"]["burn_fraction"],
+            "match": stylized_slash_burn_fraction == real["slashing"]["burn_fraction"],
+            "note": "Per slashed validator, both sides burn 90% of the bond (F7).",
+        },
+        {
+            "check": "slashing_reward_not_burned",
+            "stylized": "reward stays in supply (stress subtracts only the burn)",
+            "real_engine": real["slashing"]["reward_fraction"],
+            "match": bool(real["slashing"]["conservation_ok"]),
+            "note": "Real: reward = bond // 10 to the whistleblower; burned + reward == bond exactly.",
+        },
+        {
+            "check": "coop_rollover_zero_onion_hashes",
+            "stylized": str(stylized["invariants"]["coop_rollover_onion_hashes"]),
+            "real_engine": str(real["coop_and_cap"]["coop_onion_hashes"]),
+            "match": real["coop_and_cap"]["coop_onion_hashes"]
+            == stylized["invariants"]["coop_rollover_onion_hashes"],
+            "note": "SETTLE_COOP executed by the oracle recalculates exactly 0 onion hashes.",
+        },
+        {
+            "check": "max_steps_anti_hash_bomb_cap",
+            "stylized": str(params.max_steps),
+            "real_engine": "4097 refused" if real["coop_and_cap"]["max_steps_over_cap_refused"] else "4097 ACCEPTED",
+            "match": bool(real["coop_and_cap"]["max_steps_over_cap_refused"])
+            and params.max_steps == 4096,
+            "note": "The oracle refuses max_steps > 4096, the simulator's own cap.",
+        },
+        {
+            "check": "leak_burns_full_offline_bond",
+            "stylized": "1.0000 (full bond of one offline validator, single stress)",
+            "real_engine": real["leak"]["offline_burn_fraction"],
+            "match": real["leak"]["offline_burn_fraction"] == "1.0000",
+            "note": (
+                "Real leak is cumulative over stalled rounds (500 x age^2 per round); "
+                "on the recovery path the quorum returns after "
+                f"{real['leak']['rounds_to_recovery']} rounds with each offline bond at "
+                "3000/10000 (70% burned, above the 1000 ejection line). The stylized "
+                "100% burn is a harsher stress assumption, not oracle behaviour."
+            ),
+        },
+        {
+            "check": "qc_fee_split_breakeven_executable",
+            "stylized": (
+                f"breakeven {stylized['breakeven']['streams_per_epoch_ceil']} streams/epoch "
+                f"(rotation average, {params.validators_total} validators / {params.qc_signers} signers)"
+            ),
+            "real_engine": "not present in the Python oracle (Rust-only)",
+            "match": bool(real["has_qc_fee_split"]),
+            "note": (
+                "The oracle has no distribute_qc_fee / validator_fee_rewards; the QC fee "
+                "split exists only in the sibling's Rust engine, which this slice does "
+                "not execute. The 700-stream break-even is a stylized expectation with "
+                "no real-oracle counterpart, and the oracle world has 4 validators, "
+                "not the simulator's 7."
+            ),
+        },
+    ]
+    matches = sum(1 for c in checks if c["match"])
+
+    core: dict[str, Any] = {
+        "schema": REAL_ENGINE_SCHEMA,
+        "profile": "onioncoin",
+        "engine": (
+            "OnionCoin/reference/onion_bft_prototype_v2.py (executed, not copied; "
+            "the sibling's declared behavioral oracle)"
+        ),
+        "engine_file": real["engine_file"],
+        "engine_file_sha256": real["engine_file_sha256"],
+        "engine_note": (
+            "The oracle emits no report digest and uses abstract integer units "
+            "(bond 10000); provenance is the SHA-256 of the executed engine file "
+            "and every comparison is a scale-free ratio. The QC fee split is "
+            "Rust-only in the sibling and is NOT executed by this slice."
+        ),
+        "stylized_simulator": {
+            "schema": stylized["schema"],
+            "sha256": stylized["sha256"],
+            "validators_total": params.validators_total,
+            "qc_signers": params.qc_signers,
+            "breakeven_streams_per_epoch_ceil": stylized["breakeven"][
+                "streams_per_epoch_ceil"
+            ],
+        },
+        "real_engine": {
+            "oracle_validators": real["oracle_validators"],
+            "oracle_required_bond": real["oracle_required_bond"],
+            "has_qc_fee_split": real["has_qc_fee_split"],
+            "slashing": real["slashing"],
+            "leak": real["leak"],
+            "coop_and_cap": real["coop_and_cap"],
+            "all_supply_ok": real["all_supply_ok"],
+        },
+        "summary": {
+            "total_scenarios": len(checks),
+            "status_matches": matches,
+            "status_mismatches": len(checks) - matches,
+        },
+        "rows": checks,
+        "honesty": (
+            "Comparative/educational analysis of a sibling prototype's own "
+            "behavioral oracle. Not a solvency verdict, not a formal audit, "
+            "not financial advice. The sibling is an experimental prototype "
+            "that must not hold real funds."
+        ),
+    }
+    return {**core, "sha256": hashlib.sha256(_canonical_bytes(core)).hexdigest()}
+
+
+def render_comparison_markdown_onion(comparison: dict[str, Any]) -> str:
+    """Render the stylized-vs-real-oracle OnionCoin comparison as Markdown."""
+    s = comparison["summary"]
+    real = comparison["real_engine"]
+    sty = comparison["stylized_simulator"]
+    leak = real["leak"]
+    lines = [
+        "# Satoshi Bench — Real Engine Comparison: onioncoin (OnionCoin)",
+        "",
+        "Generated by `python -m satoshi_bench.cli real-engine --profile onioncoin`.",
+        "The real-engine column is produced by **executing** the sibling repo's own",
+        "Python behavioral oracle (`reference/onion_bft_prototype_v2.py`, the",
+        "sibling's declared source of truth: real Ed25519, integer-only consensus",
+        "arithmetic) on fresh worlds — equivocation slashing (F7), the quadratic",
+        "inactivity leak (F6), SETTLE_COOP and the 4096-step cap. The oracle emits",
+        "no report digest and uses abstract units (bond 10000), so provenance is",
+        "pinned by the SHA-256 of the executed engine file and every comparison",
+        "is a scale-free ratio. OnionCoin has no BTC-shock profile in the bench:",
+        "its stylized counterpart is this repo's own `onion-economics` simulator,",
+        "so the comparison is a list of named checks, not shock rows.",
+        "",
+        f"- Engine file SHA-256: `{comparison['engine_file_sha256']}`",
+        f"- Comparison SHA-256: `{comparison['sha256']}`",
+        (
+            f"- Stylized simulator: {sty['validators_total']} validators, "
+            f"{sty['qc_signers']} QC signers, break-even "
+            f"{sty['breakeven_streams_per_epoch_ceil']} streams/epoch."
+        ),
+        (
+            f"- Real oracle world: {real['oracle_validators']} validators, required "
+            f"bond {real['oracle_required_bond']} units, QC fee split present: "
+            f"**{'yes' if real['has_qc_fee_split'] else 'NO (Rust-only)'}**."
+        ),
+        (
+            f"- Checks matching: **{s['status_matches']}/{s['total_scenarios']}** "
+            f"(mismatches: {s['status_mismatches']}). Supply conservation in the "
+            f"oracle after every scenario: **{'OK' if real['all_supply_ok'] else 'FAILED'}**."
+        ),
+        "",
+        "| Check | Stylized simulator | Real oracle | Match |",
+        "|---|---|---|---|",
+    ]
+    for row in comparison["rows"]:
+        lines.append(
+            f"| {row['check']} | {row['stylized']} | {row['real_engine']} | "
+            f"{'yes' if row['match'] else '**NO**'} |"
+        )
+    lines += [
+        "",
+        "## Reading the divergence",
+        "",
+        "The hard invariants agree exactly: slashing burns 90% of the bond with",
+        "the other 10% paid (not burned) to the whistleblower, cooperative",
+        "settlement recalculates exactly 0 onion hashes, and the anti-hash-bomb",
+        "cap is 4096 steps on both sides. Two stylized assumptions do NOT survive",
+        "execution. First, the deflation stress burns one offline validator's",
+        "full bond at once; the real leak is cumulative (500 x age^2 units per",
+        f"stalled round, trigger after {leak['leak_trigger_rounds']} stalled rounds)",
+        "and on the oracle's recovery path (2 of 4 online) the quorum recovers",
+        f"after {leak['rounds_to_recovery']} rounds with each offline bond at 3000",
+        "of 10000 — 70% burned, still above the 1000-unit ejection line. Second,",
+        "the simulator's headline break-even (700 streams/epoch) rests on the QC",
+        "fee split averaged over a 7-validator / 5-signer rotation — but the",
+        "Python oracle has no fee split at all (that rule is Rust-only in the",
+        "sibling, and this slice does not execute Rust), and its world has 4",
+        "validators. The break-even is therefore a stylized expectation with no",
+        "real-oracle counterpart, not an executed result.",
         "",
         "> " + comparison["honesty"],
         "",

@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+- **Real-engine slice 5 (ruler item 5, fifth and final named slice —
+  item 5 complete, ruler 6/6):** the `real-engine` CLI now also
+  supports `--profile onioncoin`, executing OnionCoin's own Python
+  behavioral oracle (`OnionCoin/reference/onion_bft_prototype_v2.py`,
+  the sibling's declared source of truth) on fresh worlds —
+  equivocation slashing (F7), the quadratic inactivity leak (F6),
+  `SETTLE_COOP`, and the 4096-step cap — against this repo's stylized
+  `onion-economics` simulator, as named checks (OnionCoin has no
+  BTC-shock profile). The oracle emits no report digest and uses
+  abstract units, so provenance is the SHA-256 of the executed engine
+  file and comparisons are scale-free ratios. Checked-in report:
+  `docs/real-engine-onioncoin.md`. Headline finding: the hard
+  invariants agree exactly (90% slash burn with the 10% reward paid,
+  not burned; 0 coop onion hashes; 4096 cap), but the stylized
+  deflation stress burns a full offline bond at once where the real
+  cumulative leak recovers the quorum after 6 rounds at 70% burned,
+  and the 700-stream break-even has no real-oracle counterpart — the
+  QC fee split is Rust-only in the sibling and is NOT executed by
+  this slice (4/6 checks match). Remaining honest limits:
+  `satoshi-forex-dex` is still stylized-only, and no slice executes a
+  sibling's full Solidity/Rust contract stack.
 - **Real-engine slice 4 (ruler item 5, fourth sibling):** the
   `real-engine` CLI now also supports `--profile bitchem-niv`,
   executing NIV's own mechanism ledger (`bitchem-niv/simulator/

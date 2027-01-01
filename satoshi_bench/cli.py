@@ -23,11 +23,13 @@ from .real_engines import (
     compare_btcdown,
     compare_mirror,
     compare_niv,
+    compare_onion,
     compare_satd,
     render_comparison_markdown,
     render_comparison_markdown_btcdown,
     render_comparison_markdown_mirror,
     render_comparison_markdown_niv,
+    render_comparison_markdown_onion,
 )
 
 
@@ -66,7 +68,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Executa o motor REAL de um projeto irmão e compara com o perfil estilizado",
     )
     p_real.add_argument("--profile", default="satoshi-dollar",
-                        help="Perfil com fatia de motor real (hoje: satoshi-dollar, btcdown-inverse, satoshi-mirror, bitchem-niv)")
+                        help="Perfil com fatia de motor real (hoje: satoshi-dollar, btcdown-inverse, satoshi-mirror, bitchem-niv, onioncoin)")
     p_real.add_argument("--out-json", help="Gravar satoshi-bench-real-engine-v1")
     p_real.add_argument("--out-md", help="Gravar relatório Markdown da comparação")
 
@@ -131,10 +133,13 @@ def main(argv: list[str] | None = None) -> int:
             elif args.profile == "bitchem-niv":
                 comparison = compare_niv()
                 renderer = render_comparison_markdown_niv
+            elif args.profile == "onioncoin":
+                comparison = compare_onion()
+                renderer = render_comparison_markdown_onion
             else:
                 raise RealEngineUnavailable(
                     f"real-engine slice not implemented yet for {args.profile!r}; "
-                    "available: satoshi-dollar, btcdown-inverse, satoshi-mirror, bitchem-niv"
+                    "available: satoshi-dollar, btcdown-inverse, satoshi-mirror, bitchem-niv, onioncoin"
                 )
             if args.out_json:
                 Path(args.out_json).write_text(_dump(comparison), encoding="utf-8")
