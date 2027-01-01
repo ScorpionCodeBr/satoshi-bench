@@ -33,6 +33,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import sys
 from decimal import Decimal
 from fractions import Fraction
 from pathlib import Path
@@ -66,6 +67,11 @@ _SIBLING_ENGINES: dict[str, tuple[str, str, str]] = {
         "satoshi-mirror",
         "simulate.py",
         "cr_after",
+    ),
+    "bitchem-niv": (
+        "bitchem-niv",
+        "simulator/hard_demo.py",
+        "Pool",
     ),
 }
 
@@ -125,6 +131,10 @@ def _load_engine_module(profile_key: str):
     if spec is None or spec.loader is None:
         raise RealEngineUnavailable(f"cannot load sibling engine at {path}")
     module = importlib.util.module_from_spec(spec)
+    # Register before exec: sibling engines that declare @dataclass
+    # classes (e.g. bitchem-niv) resolve their module via sys.modules
+    # while the class body is being processed.
+    sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module, path
 
@@ -772,6 +782,318 @@ def render_comparison_markdown_mirror(comparison: dict[str, Any]) -> str:
         "And the stylized profile cannot express the second leg at all: with",
         "the mirrored asset up +10% at the same time, the real engine",
         "liquidates even at a -15% BTC shock (post-CR 1.3909).",
+        "",
+        "> " + comparison["honesty"],
+        "",
+    ]
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Item 5, slice 4: bitchem-niv x NIV's REAL mechanism ledger + VOL tranche.
+#
+# The sibling's deterministic mechanism ledger is ``Pool`` in
+# ``simulator/hard_demo.py`` of the ``bitchem-niv`` checkout: issuance is
+# refused below 400% coverage (``COBERTURA_MINIMA = 4.0``), a declared BTC
+# shock moves the pool's external thermometer index, the junior VOL
+# tranche (pool value minus the senior NIV claim) absorbs the loss
+# first, and the senior claim takes a haircut only after VOL is wiped
+# out. satoshi-bench executes that ledger (never copies it) for the
+# sibling's own canonical position: 4 BTC locked at index 100 issuing
+# 100 NIV (pool 400 internal units, senior claim 100, VOL 300).
+#
+# Independent cross-check, not a reimplementation: every shock is ALSO
+# run through the sibling's second, separate engine,
+# ``simulator/vol_tranche.py`` (``run_vol``), as a pure shock with no
+# noise and no flight (btc_vol=0, flee_per_day=0, secondary regime,
+# spread over 90 days) -- exactly the configuration the sibling's own
+# pre-registered demo criterion C6 uses. The two engines must agree on
+# the senior haircut for every shock; a disagreement is recorded in the
+# output, never hidden.
+#
+# Honest differences, recorded in the output: both sibling engines are
+# float-based and emit no report digest, so provenance is pinned by the
+# SHA-256 of BOTH executed engine files, and returned values are
+# quantized to 4 places. The mechanism ledger has no liquidation rule:
+# the senior claim is either fully covered (``healthy``) or haircut
+# (``insolvent``); there is no intermediate ``liquidate`` state. Fiat is
+# only a thermometer in the sibling design -- it measures the pool, it
+# is never a target or backing -- and that wording is kept here.
+# ---------------------------------------------------------------------------
+
+NIV_POSITION = {
+    "collateral_btc": "4",
+    "index_start": "100",
+    "senior_niv": "100",
+}
+NIV_HONEST_LIMIT_SHOCK = Decimal("-0.80")
+
+
+def _load_sibling_file(profile_key: str, filename: str):
+    """Load another file from the same sibling checkout, by path."""
+    engine_path = find_sibling_engine(profile_key)
+    path = engine_path.parent / filename
+    if not path.is_file():
+        raise RealEngineUnavailable(f"sibling cross-check file not found: {path}")
+    spec = importlib.util.spec_from_file_location(
+        f"_satoshi_bench_sibling_{profile_key.replace('-', '_')}_{Path(filename).stem}",
+        path,
+    )
+    if spec is None or spec.loader is None:
+        raise RealEngineUnavailable(f"cannot load sibling file at {path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module, path
+
+
+def _niv_pool_row(module: Any, shock: Decimal) -> dict[str, Any]:
+    pool_cls = getattr(module, _SIBLING_ENGINES["bitchem-niv"][2])
+    pool = pool_cls()
+    issued = pool.depositar_e_emitir(btc=4.0, niv=100.0)
+    if not issued:
+        raise RealEngineUnavailable("NIV real engine refused its canonical issuance")
+    pool.choque(float(shock))
+    haircut = Decimal(pool.haircut_senior)
+    return {
+        "shock_pct": _r2(shock * Decimal(100)),
+        "post_shock_cr": _float_cr_to_r4(pool.cobertura),
+        "senior_haircut": _float_cr_to_r4(pool.haircut_senior),
+        "vol_value": _float_cr_to_r4(pool.valor_vol),
+        "vol_wiped": pool.valor_vol == 0.0,
+        "status": "insolvent" if haircut > 0 else "healthy",
+        "conservation_ok": bool(pool.conservacao_ok()),
+    }
+
+
+def run_niv_real_engine(
+    shocks: tuple[Decimal, ...] = DEFAULT_SHOCKS,
+) -> dict[str, Any]:
+    """Run NIV's real mechanism ledger per shock, cross-checked by vol_tranche."""
+    module, path = _load_engine_module("bitchem-niv")
+    vol_module, vol_path = _load_sibling_file("bitchem-niv", "vol_tranche.py")
+    run_vol = vol_module.run_vol
+    vol_params = vol_module.VolParams
+
+    rows: list[dict[str, Any]] = []
+    for shock in shocks:
+        row = _niv_pool_row(module, shock)
+        cross = run_vol(
+            vol_params(
+                thickness=0.75,
+                regime="secondary",
+                flee_per_day=0.0,
+                crash_size=float(shock),
+                crash_days=90,
+                btc_vol=0.0,
+                seed=3,
+            )
+        )
+        cross_haircut = _r4(Decimal(cross["senior_haircut"]))
+        rows.append(
+            {
+                "protocol": "bitchem-niv",
+                **row,
+                "crosscheck_engine": "vol_tranche.run_vol (pure shock, no noise, no flight)",
+                "crosscheck_senior_haircut": cross_haircut,
+                "crosscheck_junior_wiped": bool(cross["junior_wiped"]),
+                "crosscheck_match": cross_haircut == row["senior_haircut"],
+            }
+        )
+
+    limit = _niv_pool_row(module, NIV_HONEST_LIMIT_SHOCK)
+    min_coverage = Decimal(module.COBERTURA_MINIMA)
+    return {
+        "profile": "bitchem-niv",
+        "engine_file": str(path),
+        "engine_file_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+        "crosscheck_file": str(vol_path),
+        "crosscheck_file_sha256": hashlib.sha256(vol_path.read_bytes()).hexdigest(),
+        "position": dict(NIV_POSITION),
+        "minimum_coverage": _float_cr_to_r4(module.COBERTURA_MINIMA),
+        "max_drop_before_senior_haircut": _r4(Decimal(1) - Decimal(1) / min_coverage),
+        "rows": rows,
+        "honest_limit_probe": {
+            "shock_pct": limit["shock_pct"],
+            "post_shock_cr": limit["post_shock_cr"],
+            "senior_haircut": limit["senior_haircut"],
+            "vol_wiped": limit["vol_wiped"],
+            "status": limit["status"],
+        },
+        "all_crosschecks_match": all(r["crosscheck_match"] for r in rows),
+        "all_conservation_ok": all(r["conservation_ok"] for r in rows),
+    }
+
+
+def compare_niv(
+    shocks: tuple[Decimal, ...] = DEFAULT_SHOCKS,
+) -> dict[str, Any]:
+    """Side-by-side comparison: stylized profile vs NIV's real engines."""
+    profile = next(p for p in DEFAULT_PROFILES if p.key == "bitchem-niv")
+    real = run_niv_real_engine(shocks)
+    real_by_shock = {r["shock_pct"]: r for r in real["rows"]}
+
+    rows: list[dict[str, Any]] = []
+    mismatches = 0
+    for shock in shocks:
+        stylized = evaluate_shock(profile, shock)
+        engine = real_by_shock[stylized["shock_pct"]]
+        match = stylized["status"] == engine["status"]
+        if not match:
+            mismatches += 1
+        rows.append(
+            {
+                "shock_pct": stylized["shock_pct"],
+                "stylized_status": stylized["status"],
+                "stylized_post_shock_cr": stylized["post_shock_cr"],
+                "stylized_deficit_ratio": stylized["deficit_ratio"],
+                "real_engine_status": engine["status"],
+                "real_engine_post_shock_cr": engine["post_shock_cr"],
+                "real_engine_senior_haircut": engine["senior_haircut"],
+                "real_engine_vol_value": engine["vol_value"],
+                "real_engine_vol_wiped": engine["vol_wiped"],
+                "crosscheck_match": engine["crosscheck_match"],
+                "status_match": match,
+            }
+        )
+
+    stylized_max_drop = Decimal(1) - Decimal(1) / profile.initial_cr
+
+    core: dict[str, Any] = {
+        "schema": REAL_ENGINE_SCHEMA,
+        "profile": "bitchem-niv",
+        "engine": (
+            "bitchem-niv/simulator/hard_demo.py Pool (executed, not copied), "
+            "cross-checked by bitchem-niv/simulator/vol_tranche.py run_vol"
+        ),
+        "engine_file": real["engine_file"],
+        "engine_file_sha256": real["engine_file_sha256"],
+        "crosscheck_file": real["crosscheck_file"],
+        "crosscheck_file_sha256": real["crosscheck_file_sha256"],
+        "engine_note": (
+            "Both sibling engines emit no report digest and are float-based; "
+            "provenance is the SHA-256 of both executed engine files, and "
+            "their returned values are quantized to 4 places for display. "
+            "The mechanism ledger has no liquidation rule: the senior claim "
+            "is fully covered or haircut, with no intermediate state. Fiat "
+            "is only a thermometer in the sibling design: it measures the "
+            "pool, never a target or backing."
+        ),
+        "position": real["position"],
+        "real_engine_parameters": {
+            "minimum_coverage": real["minimum_coverage"],
+            "max_drop_before_senior_haircut": real["max_drop_before_senior_haircut"],
+        },
+        "stylized_profile": {
+            "initial_cr": _r4(profile.initial_cr),
+            "liquidation_cr": _r4(profile.liquidation_cr),
+            "max_drop_before_insolvency": _r4(stylized_max_drop),
+        },
+        "summary": {
+            "total_scenarios": len(rows),
+            "status_matches": len(rows) - mismatches,
+            "status_mismatches": mismatches,
+        },
+        "rows": rows,
+        "honest_limit_probe": real["honest_limit_probe"],
+        "all_crosschecks_match": real["all_crosschecks_match"],
+        "all_conservation_ok": real["all_conservation_ok"],
+        "honesty": (
+            "Comparative/educational analysis of a sibling prototype's own "
+            "mechanism engines. Not a solvency verdict, not a formal audit, "
+            "not financial advice. The sibling design is not a product: "
+            "adoption is zero and real-world stability is unproven."
+        ),
+    }
+    return {**core, "sha256": hashlib.sha256(_canonical_bytes(core)).hexdigest()}
+
+
+def render_comparison_markdown_niv(comparison: dict[str, Any]) -> str:
+    """Render the stylized-vs-real-engine NIV comparison as Markdown."""
+    s = comparison["summary"]
+    params = comparison["real_engine_parameters"]
+    sty = comparison["stylized_profile"]
+    probe = comparison["honest_limit_probe"]
+    lines = [
+        "# Satoshi Bench — Real Engine Comparison: bitchem-niv (BitChem / NIV)",
+        "",
+        "Generated by `python -m satoshi_bench.cli real-engine --profile bitchem-niv`.",
+        "The real-engine column is produced by **executing** the sibling repo's own",
+        "mechanism ledger (`simulator/hard_demo.py`, `Pool`: issuance refused below",
+        "400% coverage, the junior VOL tranche absorbs a declared shock first, the",
+        "senior NIV claim is haircut only after VOL is wiped out) for its canonical",
+        "position (4 BTC locked at index 100 issuing 100 NIV). Every shock is also",
+        "run through the sibling's second, separate engine (`simulator/vol_tranche.py`,",
+        "`run_vol`, pure shock with no noise and no flight) as an independent",
+        "cross-check of the senior haircut. Both engines are float-based and emit no",
+        "report digest, so provenance is pinned by the SHA-256 of both executed",
+        "engine files and returned values are quantized to 4 places. Fiat is only a",
+        "thermometer in this design: it measures the pool, never a target or backing.",
+        "",
+        f"- Engine file SHA-256: `{comparison['engine_file_sha256']}`",
+        f"- Cross-check file SHA-256: `{comparison['crosscheck_file_sha256']}`",
+        f"- Comparison SHA-256: `{comparison['sha256']}`",
+        (
+            f"- Real engine: minimum coverage {params['minimum_coverage']} at issuance, "
+            f"senior haircut only after a BTC drop of more than "
+            f"{params['max_drop_before_senior_haircut']} (the VOL tranche, 75% of the "
+            "pool at issuance, absorbs first)."
+        ),
+        (
+            f"- Stylized profile: initial CR {sty['initial_cr']}, liquidation CR "
+            f"{sty['liquidation_cr']}, insolvency from a drop of more than "
+            f"{sty['max_drop_before_insolvency']}."
+        ),
+        (
+            f"- Status matches: **{s['status_matches']}/{s['total_scenarios']}** "
+            f"(mismatches: {s['status_mismatches']})."
+        ),
+        (
+            f"- Cross-checks (hard_demo Pool vs vol_tranche): "
+            f"**{'ALL MATCH' if comparison['all_crosschecks_match'] else 'MISMATCH'}**; "
+            f"accounting conservation on every row: "
+            f"**{'OK' if comparison['all_conservation_ok'] else 'FAILED'}**."
+        ),
+        "",
+        "| BTC shock | Stylized status | Stylized post-CR | Stylized deficit | Real engine status | Real post-CR | Real senior haircut | VOL value | Cross-check | Match |",
+        "|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    for row in comparison["rows"]:
+        lines.append(
+            f"| {row['shock_pct']}% | {row['stylized_status']} | "
+            f"{row['stylized_post_shock_cr']} | {row['stylized_deficit_ratio']} | "
+            f"{row['real_engine_status']} | {row['real_engine_post_shock_cr']} | "
+            f"{row['real_engine_senior_haircut']} | {row['real_engine_vol_value']} | "
+            f"{'yes' if row['crosscheck_match'] else '**NO**'} | "
+            f"{'yes' if row['status_match'] else '**NO**'} |"
+        )
+    lines += [
+        "",
+        "## Honest-limit probe (outside the bench shock set)",
+        "",
+        (
+            f"At a {probe['shock_pct']}% BTC shock the real pool's post-shock CR is "
+            f"{probe['post_shock_cr']}: VOL is wiped out first "
+            f"({'yes' if probe['vol_wiped'] else 'no'}) and only then does the senior "
+            f"NIV claim take a haircut of {probe['senior_haircut']} — the sibling's own "
+            "pre-registered honest limit, reproduced here by execution."
+        ),
+        "",
+        "## Reading the divergence",
+        "",
+        "The stylized profile (initial CR 2.00, liquidation CR 1.25) understates",
+        "the real mechanism on the parameter that matters most: real issuance",
+        "requires 400% coverage, so the pool starts at CR 4.00 and the junior",
+        "VOL tranche absorbs the first 75% of any fall before the senior claim",
+        "is touched. At -50% the stylized profile already reports `liquidate`",
+        "(post-CR 1.0000) while the real engine is still fully covered",
+        "(post-CR 2.0000, VOL still worth 100 internal units, haircut zero).",
+        "At -70% the stylized profile reports `insolvent` with a 0.4000 deficit",
+        "where the real engine still covers the senior claim in full",
+        "(post-CR 1.2000, haircut zero). The real ledger also has no",
+        "`liquidate` state at all: the senior claim is either covered or",
+        "haircut — the stylized middle label is an artifact of the bench's",
+        "generic profile shape, not of the NIV mechanism.",
         "",
         "> " + comparison["honesty"],
         "",

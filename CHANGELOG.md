@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+- **Real-engine slice 4 (ruler item 5, fourth sibling):** the
+  `real-engine` CLI now also supports `--profile bitchem-niv`,
+  executing NIV's own mechanism ledger (`bitchem-niv/simulator/
+  hard_demo.py`, `Pool`: issuance refused below 400% coverage, the
+  junior VOL tranche absorbs a declared shock first, the senior claim
+  is haircut only after VOL is wiped out) for its canonical position
+  (4 BTC at index 100 issuing 100 NIV), and cross-checking every shock
+  against the sibling's second, separate engine
+  (`simulator/vol_tranche.py`, `run_vol`, pure shock, no noise, no
+  flight). Both engines are float-based and emit no report digest, so
+  provenance is pinned by the SHA-256 of both executed engine files.
+  The sibling loader now registers loaded modules in `sys.modules`
+  before execution, which engines declaring `@dataclass` classes
+  require. Checked-in report: `docs/real-engine-bitchem-niv.md`.
+  Headline finding: the stylized profile (initial CR 2.00) understates
+  the real mechanism — at −50% it reports `liquidate` while the real
+  engine is still fully covered (post-CR 2.0000, haircut zero), and at
+  −70% it reports `insolvent` with a 0.4000 deficit where the real
+  senior claim is still covered in full; the senior haircut starts
+  only after a 75% drop (4/6 status matches; both real engines agree
+  on every row, and the −80% honest-limit probe reproduces VOL wiped
+  first, then a 0.2000 haircut). Remaining item-5 slice: OnionCoin.
 - **Real-engine slice 3 (ruler item 5, third sibling):** the
   `real-engine` CLI now also supports `--profile satoshi-mirror`,
   executing Satoshi Mirror's own collateral simulation

@@ -16,7 +16,7 @@ python3 -m satoshi_bench.cli run --out-json report.json --out-html report.html
 ```
 
 ## Limite honesto (atualizado na v0.2.0)
-Os perfis de `DEFAULT_PROFILES` são **parâmetros estilizados de colateralização e liquidação** para comparação lado a lado. Desde a v0.2.0, três perfis — o **`satoshi-dollar`**, o **`btcdown-inverse`** e o **`satoshi-mirror`** — também podem ser executados pelos **motores reais** de seus repositórios irmãos (ver *Comparação com o Motor Real* abaixo); os outros dois perfis **ainda não executam** os motores completos ou contratos Solidity/Rust de seus repositórios. Portanto, todo o relatório serve para análise comparativa e educativa, não como auditoria formal ou recomendação financeira.
+Os perfis de `DEFAULT_PROFILES` são **parâmetros estilizados de colateralização e liquidação** para comparação lado a lado. Desde a v0.2.0, quatro perfis — o **`satoshi-dollar`**, o **`btcdown-inverse`**, o **`satoshi-mirror`** e o **`bitchem-niv`** — também podem ser executados pelos **motores reais** de seus repositórios irmãos (ver *Comparação com o Motor Real* abaixo); o perfil restante **ainda não executa** os motores completos ou contratos Solidity/Rust de seu repositório. Portanto, todo o relatório serve para análise comparativa e educativa, não como auditoria formal ou recomendação financeira.
 
 ## Comparação com o Motor Real (`v0.2`)
 Para o `satoshi-dollar`, o satoshi-bench carrega e **executa** o `prototype/tools/stress_matrix.py` do próprio repositório irmão (aritmética exata com `Fraction`), verifica de forma independente o SHA-256 do relatório do motor e emite uma comparação lado a lado com hash (`satoshi-bench-real-engine-v1`) contra o perfil estilizado:
@@ -45,7 +45,16 @@ python3 -m satoshi_bench.cli real-engine --profile satoshi-mirror \
   --out-json real-engine.json --out-md real-engine.md
 ```
 
-Relatório versionado: [`docs/real-engine-satoshi-mirror.md`](docs/real-engine-satoshi-mirror.md). Achado principal: o perfil estilizado (CR inicial 1,75, CR de liquidação 1,20) implica uma queda máxima sobrevivível do BTC (ativo estável) de 0,3143, mais que o dobro dos 0,1667 do motor real da Classe A — em −30% o perfil estilizado ainda reporta `healthy` enquanto o motor real já liquida (3/6 status coincidem; em −50%/−70% os dois lados estão subcolateralizados e diferem só no rótulo). O motor real também tem duas pernas (o CR se move com o ativo espelhado também): com o ativo em alta simultânea de +10%, ele liquida já num choque de −15% no BTC, um cenário que o perfil estilizado não consegue expressar. As fatias dos demais perfis (`bitchem-niv` e o perfil do simulador do OnionCoin) estão na fila.
+Relatório versionado: [`docs/real-engine-satoshi-mirror.md`](docs/real-engine-satoshi-mirror.md). Achado principal: o perfil estilizado (CR inicial 1,75, CR de liquidação 1,20) implica uma queda máxima sobrevivível do BTC (ativo estável) de 0,3143, mais que o dobro dos 0,1667 do motor real da Classe A — em −30% o perfil estilizado ainda reporta `healthy` enquanto o motor real já liquida (3/6 status coincidem; em −50%/−70% os dois lados estão subcolateralizados e diferem só no rótulo). O motor real também tem duas pernas (o CR se move com o ativo espelhado também): com o ativo em alta simultânea de +10%, ele liquida já num choque de −15% no BTC, um cenário que o perfil estilizado não consegue expressar.
+
+Para o `bitchem-niv`, o satoshi-bench executa o livro-caixa do mecanismo do próprio repositório irmão (`simulator/hard_demo.py`, `Pool`: emissão recusada abaixo de 400% de cobertura, a tranche júnior VOL absorve um choque declarado primeiro, o crédito sênior da NIV só sofre haircut depois que a VOL é zerada) na sua posição canônica (4 BTC travados ao índice 100 emitindo 100 NIV), e confere cada choque contra o segundo motor, separado, do irmão (`simulator/vol_tranche.py`, `run_vol`, choque puro sem ruído e sem fuga). Os dois motores usam floats e não emitem digest de relatório, então o satoshi-bench fixa a procedência com o SHA-256 dos dois arquivos de motor executados e quantiza os valores retornados a 4 casas:
+
+```bash
+python3 -m satoshi_bench.cli real-engine --profile bitchem-niv \
+  --out-json real-engine.json --out-md real-engine.md
+```
+
+Relatório versionado: [`docs/real-engine-bitchem-niv.md`](docs/real-engine-bitchem-niv.md). Achado principal: o perfil estilizado (CR inicial 2,00, CR de liquidação 1,25) subestima o mecanismo real — a emissão real exige 400% de cobertura, então em −50% o perfil estilizado já reporta `liquidate` enquanto o motor real segue totalmente coberto (CR pós-choque 2,0000, haircut sênior zero), e em −70% o perfil estilizado reporta `insolvent` com déficit de 0,4000 onde o crédito sênior real ainda está coberto por inteiro; o haircut sênior só começa após uma queda de 75%, e a sonda de limite honesto do próprio irmão em −80% (VOL zerada primeiro, depois haircut de 0,2000) é reproduzida por execução (4/6 status coincidem; os dois motores reais concordam em todas as linhas). A fatia restante do item 5 é o perfil do simulador do OnionCoin.
 
 ## Licença
 MIT

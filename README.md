@@ -16,7 +16,7 @@ python3 -m satoshi_bench.cli run --out-json report.json --out-html report.html
 ```
 
 ## Honest limitation (updated in v0.2.0)
-`DEFAULT_PROFILES` uses **stylized collateralization and liquidation parameters** for side-by-side comparison. Since v0.2.0, three profiles — **`satoshi-dollar`**, **`btcdown-inverse`**, and **`satoshi-mirror`** — can also be run through their sibling repositories' **real engines** (see *Real Engine Comparison* below); the other two profiles still do **not** execute the full simulation engines or Solidity/Rust contracts of their repositories. Treat all output as comparative/educational analysis, not as a formal audit or financial advice.
+`DEFAULT_PROFILES` uses **stylized collateralization and liquidation parameters** for side-by-side comparison. Since v0.2.0, four profiles — **`satoshi-dollar`**, **`btcdown-inverse`**, **`satoshi-mirror`**, and **`bitchem-niv`** — can also be run through their sibling repositories' **real engines** (see *Real Engine Comparison* below); the remaining profile still does **not** execute the full simulation engines or Solidity/Rust contracts of its repository. Treat all output as comparative/educational analysis, not as a formal audit or financial advice.
 
 ## Real Engine Comparison (`v0.2`)
 For `satoshi-dollar`, satoshi-bench loads and **executes** the sibling repo's own `prototype/tools/stress_matrix.py` (exact `Fraction` arithmetic), independently verifies the engine report's SHA-256, and emits a hashed side-by-side comparison (`satoshi-bench-real-engine-v1`) against the stylized profile:
@@ -45,7 +45,16 @@ python3 -m satoshi_bench.cli real-engine --profile satoshi-mirror \
   --out-json real-engine.json --out-md real-engine.md
 ```
 
-Checked-in report: [`docs/real-engine-satoshi-mirror.md`](docs/real-engine-satoshi-mirror.md). Headline finding: the stylized profile (initial CR 1.75, liquidation CR 1.20) implies a maximum survivable flat BTC drop of 0.3143, more than double the real Class A engine's 0.1667 — at −30% the stylized profile still reports `healthy` where the real engine already liquidates (3/6 status matches; at −50%/−70% both sides are undercollateralized and differ only in label). The real engine is also two-legged (CR moves with the mirrored asset too): with the asset up +10% simultaneously, it liquidates even at a −15% BTC shock, a scenario the stylized profile cannot express. Slices for the remaining profiles (`bitchem-niv` and the OnionCoin simulator profile) are queued.
+Checked-in report: [`docs/real-engine-satoshi-mirror.md`](docs/real-engine-satoshi-mirror.md). Headline finding: the stylized profile (initial CR 1.75, liquidation CR 1.20) implies a maximum survivable flat BTC drop of 0.3143, more than double the real Class A engine's 0.1667 — at −30% the stylized profile still reports `healthy` where the real engine already liquidates (3/6 status matches; at −50%/−70% both sides are undercollateralized and differ only in label). The real engine is also two-legged (CR moves with the mirrored asset too): with the asset up +10% simultaneously, it liquidates even at a −15% BTC shock, a scenario the stylized profile cannot express.
+
+For `bitchem-niv`, satoshi-bench executes the sibling repo's own mechanism ledger (`simulator/hard_demo.py`, `Pool`: issuance refused below 400% coverage, the junior VOL tranche absorbs a declared shock first, the senior NIV claim is haircut only after VOL is wiped out) for its canonical position (4 BTC locked at index 100 issuing 100 NIV), and cross-checks every shock against the sibling's second, separate engine (`simulator/vol_tranche.py`, `run_vol`, pure shock with no noise and no flight). Both engines are float-based and emit no report digest, so satoshi-bench pins provenance with the SHA-256 of both executed engine files and quantizes returned values to 4 places:
+
+```bash
+python3 -m satoshi_bench.cli real-engine --profile bitchem-niv \
+  --out-json real-engine.json --out-md real-engine.md
+```
+
+Checked-in report: [`docs/real-engine-bitchem-niv.md`](docs/real-engine-bitchem-niv.md). Headline finding: the stylized profile (initial CR 2.00, liquidation CR 1.25) understates the real mechanism — real issuance requires 400% coverage, so at −50% the stylized profile already reports `liquidate` while the real engine is still fully covered (post-CR 2.0000, senior haircut zero), and at −70% the stylized profile reports `insolvent` with a 0.4000 deficit where the real senior claim is still covered in full; the senior haircut starts only after a 75% drop, and the sibling's own honest-limit probe at −80% (VOL wiped first, then a 0.2000 haircut) is reproduced by execution (4/6 status matches; both real engines agree on every row). The remaining item-5 slice is the OnionCoin simulator profile.
 
 ## License
 MIT
