@@ -21,9 +21,11 @@ from .onion_economics import render_onioncoin_html, simulate_onioncoin_economics
 from .real_engines import (
     RealEngineUnavailable,
     compare_btcdown,
+    compare_mirror,
     compare_satd,
     render_comparison_markdown,
     render_comparison_markdown_btcdown,
+    render_comparison_markdown_mirror,
 )
 
 
@@ -62,7 +64,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Executa o motor REAL de um projeto irmão e compara com o perfil estilizado",
     )
     p_real.add_argument("--profile", default="satoshi-dollar",
-                        help="Perfil com fatia de motor real (hoje: satoshi-dollar, btcdown-inverse)")
+                        help="Perfil com fatia de motor real (hoje: satoshi-dollar, btcdown-inverse, satoshi-mirror)")
     p_real.add_argument("--out-json", help="Gravar satoshi-bench-real-engine-v1")
     p_real.add_argument("--out-md", help="Gravar relatório Markdown da comparação")
 
@@ -121,10 +123,13 @@ def main(argv: list[str] | None = None) -> int:
             elif args.profile == "btcdown-inverse":
                 comparison = compare_btcdown()
                 renderer = render_comparison_markdown_btcdown
+            elif args.profile == "satoshi-mirror":
+                comparison = compare_mirror()
+                renderer = render_comparison_markdown_mirror
             else:
                 raise RealEngineUnavailable(
                     f"real-engine slice not implemented yet for {args.profile!r}; "
-                    "available: satoshi-dollar, btcdown-inverse"
+                    "available: satoshi-dollar, btcdown-inverse, satoshi-mirror"
                 )
             if args.out_json:
                 Path(args.out_json).write_text(_dump(comparison), encoding="utf-8")

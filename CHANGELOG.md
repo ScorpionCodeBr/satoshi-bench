@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- **Real-engine slice 3 (ruler item 5, third sibling):** the
+  `real-engine` CLI now also supports `--profile satoshi-mirror`,
+  executing Satoshi Mirror's own collateral simulation
+  (`satoshi-mirror/simulate.py`, `cr_after` / `CLASSES`) for its
+  flagship Class A (target CR 1.80, liquidation CR 1.50, inclusive
+  line), and running the same BTC shocks under a simultaneous +10%
+  mirrored-asset move — the engine's second leg, which the stylized
+  profile cannot express. That engine emits no report digest and is
+  float-based, so provenance is pinned by the SHA-256 of the executed
+  engine file itself and its returned CR values are quantized to 4
+  places. Checked-in report: `docs/real-engine-satoshi-mirror.md`.
+  Headline finding: the stylized profile implies a maximum survivable
+  flat BTC drop of 0.3143, more than double the real Class A engine's
+  0.1667; at a −30% BTC shock the stylized profile reports `healthy`
+  while the real engine reports `liquidate`, and with the asset up
+  +10% simultaneously the real engine liquidates even at −15%
+  (3/6 status matches; at −50%/−70% both sides are
+  undercollateralized and differ only in label). Remaining item-5
+  slices: `bitchem-niv`, OnionCoin.
 - **Real-engine slice 2 (ruler item 5, second sibling):** the
   `real-engine` CLI now also supports `--profile btcdown-inverse`,
   executing BTCDOWN's own volatility-drag engine

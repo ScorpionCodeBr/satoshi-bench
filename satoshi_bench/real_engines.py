@@ -62,6 +62,11 @@ _SIBLING_ENGINES: dict[str, tuple[str, str, str]] = {
         "simulation/volatility_drag_report.py",
         "build_volatility_drag_report",
     ),
+    "satoshi-mirror": (
+        "satoshi-mirror",
+        "simulate.py",
+        "cr_after",
+    ),
 }
 
 _STATUS_MAP = {"SOLVENT": "healthy", "LIQUIDATED": "liquidate", "INSOLVENT": "insolvent"}
@@ -509,6 +514,264 @@ def render_comparison_markdown_btcdown(comparison: dict[str, Any]) -> str:
         "to zero. The stylized CR direction is therefore misleading for the",
         "inverse profile; treat its `liquidate` label on deep BTC falls as a",
         "stylization artifact, not as engine behaviour.",
+        "",
+        "> " + comparison["honesty"],
+        "",
+    ]
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Item 5, slice 3: satoshi-mirror x Satoshi Mirror's REAL collateral engine.
+#
+# The sibling's engine is ``simulate.py`` at the root of the
+# ``satoshi-mirror`` checkout: the collateral simulation whose numbers
+# the sibling's WHITEPAPER.md section 3 verifies. Its core rule is
+# two-legged -- CR1 = CR0 * (1 + btc_move) / (1 + asset_move) -- with
+# per-class (target, liquidation) lines in ``CLASSES`` and an INCLUSIVE
+# liquidation line (a position sitting exactly on it is closed).
+# satoshi-bench executes it (never copies it) for the flagship Class A
+# (target CR 1.80, liquidation CR 1.50).
+#
+# Two honest differences from slices 1-2, both recorded in the output:
+# the sibling engine is float-based and emits no report digest, so
+# satoshi-bench (a) quantizes the engine's own returned values to the
+# bench's 4-place display with Decimal and judges status by the
+# engine's own rule on the engine's own returned value, and (b) pins
+# provenance by hashing the executed engine FILE itself
+# (``engine_file_sha256``) instead of an engine report digest.
+#
+# The stylized bench profile has no asset leg at all: it implicitly
+# assumes the mirrored asset is flat. The real engine's second leg is
+# therefore also run with a simultaneous +10% asset move (the WP6
+# simultaneous-shock shape), a scenario the stylized profile cannot
+# express.
+# ---------------------------------------------------------------------------
+
+MIRROR_CLASS = "A"
+MIRROR_SIMULTANEOUS_ASSET_MOVE = Decimal("0.10")
+
+
+def _float_cr_to_r4(value: float) -> str:
+    """Quantize the mirror engine's own float CR to the bench display."""
+    return _r4(Decimal(value))
+
+
+def _mirror_status(cr_value: float, liquidation_cr: float) -> tuple[str, str]:
+    """Apply the engine's own rule: LIQ at or below the (inclusive) line."""
+    engine_status = "LIQ" if cr_value <= liquidation_cr else "ok"
+    return engine_status, ("liquidate" if engine_status == "LIQ" else "healthy")
+
+
+def run_mirror_real_engine(
+    shocks: tuple[Decimal, ...] = DEFAULT_SHOCKS,
+) -> dict[str, Any]:
+    """Run Satoshi Mirror's real collateral engine (Class A) per shock.
+
+    Returns one row per bench shock with the mirrored asset flat, plus
+    the same rows under a simultaneous +10% asset move, the class
+    parameters actually used, the engine's own maximum survivable flat
+    BTC drop, and the SHA-256 of the executed engine file.
+    """
+    module, path = _load_engine_module("satoshi-mirror")
+    cr_after = getattr(module, _SIBLING_ENGINES["satoshi-mirror"][2])
+    cr0, liquidation = module.CLASSES[MIRROR_CLASS]
+    max_drop = module.max_survivable_btc_drop(cr0, liquidation)
+
+    rows: list[dict[str, Any]] = []
+    simultaneous: list[dict[str, Any]] = []
+    for shock in shocks:
+        cr_flat = cr_after(cr0, float(shock), 0.0)
+        engine_status, status = _mirror_status(cr_flat, liquidation)
+        rows.append(
+            {
+                "protocol": "satoshi-mirror",
+                "shock_pct": _r2(shock * Decimal(100)),
+                "post_shock_cr": _float_cr_to_r4(cr_flat),
+                "status": status,
+                "engine_status": engine_status,
+                "undercollateralized": cr_flat < 1.0,
+            }
+        )
+        cr_sim = cr_after(cr0, float(shock), float(MIRROR_SIMULTANEOUS_ASSET_MOVE))
+        sim_engine_status, sim_status = _mirror_status(cr_sim, liquidation)
+        simultaneous.append(
+            {
+                "shock_pct": _r2(shock * Decimal(100)),
+                "asset_move_pct": _r2(MIRROR_SIMULTANEOUS_ASSET_MOVE * Decimal(100)),
+                "post_shock_cr": _float_cr_to_r4(cr_sim),
+                "status": sim_status,
+                "engine_status": sim_engine_status,
+                "undercollateralized": cr_sim < 1.0,
+            }
+        )
+    return {
+        "profile": "satoshi-mirror",
+        "engine_file": str(path),
+        "engine_file_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+        "asset_class": MIRROR_CLASS,
+        "class_target_cr": _float_cr_to_r4(cr0),
+        "class_liquidation_cr": _float_cr_to_r4(liquidation),
+        "max_survivable_btc_drop": _float_cr_to_r4(max_drop),
+        "rows": rows,
+        "simultaneous_asset_plus_10pct": simultaneous,
+    }
+
+
+def compare_mirror(
+    shocks: tuple[Decimal, ...] = DEFAULT_SHOCKS,
+) -> dict[str, Any]:
+    """Side-by-side comparison: stylized profile vs Mirror's real engine."""
+    profile = next(p for p in DEFAULT_PROFILES if p.key == "satoshi-mirror")
+    real = run_mirror_real_engine(shocks)
+    real_by_shock = {r["shock_pct"]: r for r in real["rows"]}
+    sim_by_shock = {r["shock_pct"]: r for r in real["simultaneous_asset_plus_10pct"]}
+
+    rows: list[dict[str, Any]] = []
+    mismatches = 0
+    for shock in shocks:
+        stylized = evaluate_shock(profile, shock)
+        engine = real_by_shock[stylized["shock_pct"]]
+        match = stylized["status"] == engine["status"]
+        if not match:
+            mismatches += 1
+        rows.append(
+            {
+                "shock_pct": stylized["shock_pct"],
+                "stylized_status": stylized["status"],
+                "stylized_post_shock_cr": stylized["post_shock_cr"],
+                "stylized_deficit_ratio": stylized["deficit_ratio"],
+                "real_engine_status": engine["status"],
+                "real_engine_post_shock_cr": engine["post_shock_cr"],
+                "real_engine_undercollateralized": engine["undercollateralized"],
+                "status_match": match,
+            }
+        )
+
+    stylized_max_drop = Decimal(1) - profile.liquidation_cr / profile.initial_cr
+
+    core: dict[str, Any] = {
+        "schema": REAL_ENGINE_SCHEMA,
+        "profile": "satoshi-mirror",
+        "engine": "satoshi-mirror/simulate.py (executed, not copied)",
+        "engine_file": real["engine_file"],
+        "engine_file_sha256": real["engine_file_sha256"],
+        "engine_note": (
+            "The sibling engine emits no report digest and is float-based; "
+            "provenance is the SHA-256 of the executed engine file itself, "
+            "and its returned CR values are quantized to 4 places for display."
+        ),
+        "asset_class": real["asset_class"],
+        "real_engine_class": {
+            "target_cr": real["class_target_cr"],
+            "liquidation_cr": real["class_liquidation_cr"],
+            "max_survivable_btc_drop": real["max_survivable_btc_drop"],
+        },
+        "stylized_profile": {
+            "initial_cr": _r4(profile.initial_cr),
+            "liquidation_cr": _r4(profile.liquidation_cr),
+            "max_survivable_btc_drop": _r4(stylized_max_drop),
+        },
+        "summary": {
+            "total_scenarios": len(rows),
+            "status_matches": len(rows) - mismatches,
+            "status_mismatches": mismatches,
+        },
+        "rows": rows,
+        "simultaneous_asset_plus_10pct": [
+            {
+                **sim_by_shock[r["shock_pct"]],
+                "stylized_status": r["stylized_status"],
+            }
+            for r in rows
+        ],
+        "honesty": (
+            "Comparative/educational analysis of a sibling prototype's own "
+            "collateral simulation. Not a solvency verdict, not a formal "
+            "audit, not financial advice."
+        ),
+    }
+    return {**core, "sha256": hashlib.sha256(_canonical_bytes(core)).hexdigest()}
+
+
+def render_comparison_markdown_mirror(comparison: dict[str, Any]) -> str:
+    """Render the stylized-vs-real-engine Mirror comparison as Markdown."""
+    s = comparison["summary"]
+    cls = comparison["real_engine_class"]
+    sty = comparison["stylized_profile"]
+    lines = [
+        "# Satoshi Bench — Real Engine Comparison: satoshi-mirror (Satoshi Mirror)",
+        "",
+        "Generated by `python -m satoshi_bench.cli real-engine --profile satoshi-mirror`.",
+        "The real-engine column is produced by **executing** the sibling repo's own",
+        "`simulate.py` (`cr_after` / `CLASSES`, the collateral simulation whose",
+        "numbers the sibling's WHITEPAPER.md section 3 verifies) for its flagship",
+        "Class A. The engine emits no report digest and is float-based, so",
+        "satoshi-bench pins provenance with the SHA-256 of the executed engine",
+        "file itself and quantizes the engine's returned CR values to 4 places.",
+        "",
+        f"- Engine file SHA-256: `{comparison['engine_file_sha256']}`",
+        f"- Comparison SHA-256: `{comparison['sha256']}`",
+        (
+            f"- Real engine Class A: target CR {cls['target_cr']}, liquidation CR "
+            f"{cls['liquidation_cr']} (inclusive line), maximum survivable flat "
+            f"BTC drop {cls['max_survivable_btc_drop']}."
+        ),
+        (
+            f"- Stylized profile: initial CR {sty['initial_cr']}, liquidation CR "
+            f"{sty['liquidation_cr']}, implied maximum survivable flat BTC drop "
+            f"{sty['max_survivable_btc_drop']}."
+        ),
+        (
+            f"- Status matches (asset flat): **{s['status_matches']}/{s['total_scenarios']}** "
+            f"(mismatches: {s['status_mismatches']})."
+        ),
+        "",
+        "| BTC shock | Stylized status | Stylized post-CR | Real engine status | Real post-CR | Real CR < 1.00 | Match |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for row in comparison["rows"]:
+        lines.append(
+            f"| {row['shock_pct']}% | {row['stylized_status']} | "
+            f"{row['stylized_post_shock_cr']} | {row['real_engine_status']} | "
+            f"{row['real_engine_post_shock_cr']} | "
+            f"{'yes' if row['real_engine_undercollateralized'] else 'no'} | "
+            f"{'yes' if row['status_match'] else '**NO**'} |"
+        )
+    lines += [
+        "",
+        "## Simultaneous shock: mirrored asset +10% at the same time",
+        "",
+        "The real engine is two-legged — CR1 = CR0 x (1 + BTC move) / (1 + asset",
+        "move) — while the stylized profile has no asset leg and implicitly",
+        "assumes the mirrored asset is flat. The same BTC shocks with the asset",
+        "up +10% simultaneously (the sibling's WP6 simultaneous-shock shape):",
+        "",
+        "| BTC shock | Asset move | Stylized status (asset flat) | Real engine status | Real post-CR |",
+        "|---|---|---|---|---|",
+    ]
+    for row in comparison["simultaneous_asset_plus_10pct"]:
+        lines.append(
+            f"| {row['shock_pct']}% | +{row['asset_move_pct']}% | "
+            f"{row['stylized_status']} | {row['status']} | {row['post_shock_cr']} |"
+        )
+    lines += [
+        "",
+        "## Reading the divergence",
+        "",
+        "The stylized profile (initial CR 1.75, liquidation CR 1.20) is more",
+        "optimistic than the sibling's real Class A on both parameters that",
+        "matter: the real target is 1.80 and its liquidation line is 1.50, so",
+        "the real maximum survivable flat BTC drop is 0.1667 against the",
+        "stylized profile's implied 0.3143. At -30% the stylized profile still",
+        "reports `healthy` (post-CR 1.2250 >= 1.20) where the real engine",
+        "already liquidates (post-CR 1.2600 <= 1.50). At -50% and -70% both",
+        "sides are undercollateralized (real post-CR below 1.00); the label",
+        "differs only because the real engine has a single LIQ outcome at or",
+        "below its line, while the bench splits `liquidate` from `insolvent`.",
+        "And the stylized profile cannot express the second leg at all: with",
+        "the mirrored asset up +10% at the same time, the real engine",
+        "liquidates even at a -15% BTC shock (post-CR 1.3909).",
         "",
         "> " + comparison["honesty"],
         "",

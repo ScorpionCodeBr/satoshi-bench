@@ -16,7 +16,7 @@ python3 -m satoshi_bench.cli run --out-json report.json --out-html report.html
 ```
 
 ## Honest limitation (updated in v0.2.0)
-`DEFAULT_PROFILES` uses **stylized collateralization and liquidation parameters** for side-by-side comparison. Since v0.2.0, two profiles — **`satoshi-dollar`** and **`btcdown-inverse`** — can also be run through their sibling repositories' **real engines** (see *Real Engine Comparison* below); the other three profiles still do **not** execute the full simulation engines or Solidity/Rust contracts of their repositories. Treat all output as comparative/educational analysis, not as a formal audit or financial advice.
+`DEFAULT_PROFILES` uses **stylized collateralization and liquidation parameters** for side-by-side comparison. Since v0.2.0, three profiles — **`satoshi-dollar`**, **`btcdown-inverse`**, and **`satoshi-mirror`** — can also be run through their sibling repositories' **real engines** (see *Real Engine Comparison* below); the other two profiles still do **not** execute the full simulation engines or Solidity/Rust contracts of their repositories. Treat all output as comparative/educational analysis, not as a formal audit or financial advice.
 
 ## Real Engine Comparison (`v0.2`)
 For `satoshi-dollar`, satoshi-bench loads and **executes** the sibling repo's own `prototype/tools/stress_matrix.py` (exact `Fraction` arithmetic), independently verifies the engine report's SHA-256, and emits a hashed side-by-side comparison (`satoshi-bench-real-engine-v1`) against the stylized profile:
@@ -36,7 +36,16 @@ python3 -m satoshi_bench.cli real-engine --profile btcdown-inverse \
   --out-json real-engine.json --out-md real-engine.md
 ```
 
-Checked-in report: [`docs/real-engine-btcdown-inverse.md`](docs/real-engine-btcdown-inverse.md). Headline finding: the inverse NAV factor (1 − shock) and the exact sideways drag agree on every row, but at a −70% BTC shock the stylized profile reports `liquidate` — its collateral ratio moves *with* the BTC price — while the real engine reports `healthy`, because a BTC fall is exactly when an inverse token gains (NAV factor 1.70); the real engine has no liquidation rule, only wipe-out on a +100% single-day rise (5/6 status matches). Slices for the remaining profiles (`satoshi-mirror`, `bitchem-niv`, and the OnionCoin simulator profile) are queued.
+Checked-in report: [`docs/real-engine-btcdown-inverse.md`](docs/real-engine-btcdown-inverse.md). Headline finding: the inverse NAV factor (1 − shock) and the exact sideways drag agree on every row, but at a −70% BTC shock the stylized profile reports `liquidate` — its collateral ratio moves *with* the BTC price — while the real engine reports `healthy`, because a BTC fall is exactly when an inverse token gains (NAV factor 1.70); the real engine has no liquidation rule, only wipe-out on a +100% single-day rise (5/6 status matches).
+
+For `satoshi-mirror`, satoshi-bench executes the sibling repo's own `simulate.py` (`cr_after` / `CLASSES`, the collateral simulation whose numbers the sibling's WHITEPAPER.md section 3 verifies) for its flagship Class A (target CR 1.80, liquidation CR 1.50, inclusive line). That engine emits no report digest and is float-based, so satoshi-bench pins provenance with the SHA-256 of the executed engine file itself and quantizes the engine's returned CR values to 4 places:
+
+```bash
+python3 -m satoshi_bench.cli real-engine --profile satoshi-mirror \
+  --out-json real-engine.json --out-md real-engine.md
+```
+
+Checked-in report: [`docs/real-engine-satoshi-mirror.md`](docs/real-engine-satoshi-mirror.md). Headline finding: the stylized profile (initial CR 1.75, liquidation CR 1.20) implies a maximum survivable flat BTC drop of 0.3143, more than double the real Class A engine's 0.1667 — at −30% the stylized profile still reports `healthy` where the real engine already liquidates (3/6 status matches; at −50%/−70% both sides are undercollateralized and differ only in label). The real engine is also two-legged (CR moves with the mirrored asset too): with the asset up +10% simultaneously, it liquidates even at a −15% BTC shock, a scenario the stylized profile cannot express. Slices for the remaining profiles (`bitchem-niv` and the OnionCoin simulator profile) are queued.
 
 ## License
 MIT

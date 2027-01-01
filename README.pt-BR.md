@@ -16,7 +16,7 @@ python3 -m satoshi_bench.cli run --out-json report.json --out-html report.html
 ```
 
 ## Limite honesto (atualizado na v0.2.0)
-Os perfis de `DEFAULT_PROFILES` são **parâmetros estilizados de colateralização e liquidação** para comparação lado a lado. Desde a v0.2.0, dois perfis — o **`satoshi-dollar`** e o **`btcdown-inverse`** — também podem ser executados pelos **motores reais** de seus repositórios irmãos (ver *Comparação com o Motor Real* abaixo); os outros três perfis **ainda não executam** os motores completos ou contratos Solidity/Rust de seus repositórios. Portanto, todo o relatório serve para análise comparativa e educativa, não como auditoria formal ou recomendação financeira.
+Os perfis de `DEFAULT_PROFILES` são **parâmetros estilizados de colateralização e liquidação** para comparação lado a lado. Desde a v0.2.0, três perfis — o **`satoshi-dollar`**, o **`btcdown-inverse`** e o **`satoshi-mirror`** — também podem ser executados pelos **motores reais** de seus repositórios irmãos (ver *Comparação com o Motor Real* abaixo); os outros dois perfis **ainda não executam** os motores completos ou contratos Solidity/Rust de seus repositórios. Portanto, todo o relatório serve para análise comparativa e educativa, não como auditoria formal ou recomendação financeira.
 
 ## Comparação com o Motor Real (`v0.2`)
 Para o `satoshi-dollar`, o satoshi-bench carrega e **executa** o `prototype/tools/stress_matrix.py` do próprio repositório irmão (aritmética exata com `Fraction`), verifica de forma independente o SHA-256 do relatório do motor e emite uma comparação lado a lado com hash (`satoshi-bench-real-engine-v1`) contra o perfil estilizado:
@@ -36,7 +36,16 @@ python3 -m satoshi_bench.cli real-engine --profile btcdown-inverse \
   --out-json real-engine.json --out-md real-engine.md
 ```
 
-Relatório versionado: [`docs/real-engine-btcdown-inverse.md`](docs/real-engine-btcdown-inverse.md). Achado principal: o fator NAV inverso (1 − choque) e o drag lateral exato coincidem em todas as linhas, mas num choque de −70% no BTC o perfil estilizado reporta `liquidate` — sua razão de colateral se move *junto* com o preço do BTC — enquanto o motor real reporta `healthy`, porque a queda do BTC é exatamente quando um token inverso ganha (fator NAV 1,70); o motor real não tem regra de liquidação, apenas exaustão (*wipe-out*) numa alta diária única de +100% (5/6 status coincidem). As fatias dos demais perfis (`satoshi-mirror`, `bitchem-niv` e o perfil do simulador do OnionCoin) estão na fila.
+Relatório versionado: [`docs/real-engine-btcdown-inverse.md`](docs/real-engine-btcdown-inverse.md). Achado principal: o fator NAV inverso (1 − choque) e o drag lateral exato coincidem em todas as linhas, mas num choque de −70% no BTC o perfil estilizado reporta `liquidate` — sua razão de colateral se move *junto* com o preço do BTC — enquanto o motor real reporta `healthy`, porque a queda do BTC é exatamente quando um token inverso ganha (fator NAV 1,70); o motor real não tem regra de liquidação, apenas exaustão (*wipe-out*) numa alta diária única de +100% (5/6 status coincidem).
+
+Para o `satoshi-mirror`, o satoshi-bench executa o `simulate.py` do próprio repositório irmão (`cr_after` / `CLASSES`, a simulação de colateral cujos números a seção 3 do WHITEPAPER.md do irmão verifica) para sua Classe A principal (CR-alvo 1,80, CR de liquidação 1,50, linha inclusiva). Esse motor não emite digest de relatório e usa floats, então o satoshi-bench fixa a procedência com o SHA-256 do próprio arquivo do motor executado e quantiza os CRs retornados pelo motor a 4 casas:
+
+```bash
+python3 -m satoshi_bench.cli real-engine --profile satoshi-mirror \
+  --out-json real-engine.json --out-md real-engine.md
+```
+
+Relatório versionado: [`docs/real-engine-satoshi-mirror.md`](docs/real-engine-satoshi-mirror.md). Achado principal: o perfil estilizado (CR inicial 1,75, CR de liquidação 1,20) implica uma queda máxima sobrevivível do BTC (ativo estável) de 0,3143, mais que o dobro dos 0,1667 do motor real da Classe A — em −30% o perfil estilizado ainda reporta `healthy` enquanto o motor real já liquida (3/6 status coincidem; em −50%/−70% os dois lados estão subcolateralizados e diferem só no rótulo). O motor real também tem duas pernas (o CR se move com o ativo espelhado também): com o ativo em alta simultânea de +10%, ele liquida já num choque de −15% no BTC, um cenário que o perfil estilizado não consegue expressar. As fatias dos demais perfis (`bitchem-niv` e o perfil do simulador do OnionCoin) estão na fila.
 
 ## Licença
 MIT
