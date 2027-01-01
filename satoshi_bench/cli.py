@@ -20,8 +20,10 @@ from .calibration import (
 from .onion_economics import render_onioncoin_html, simulate_onioncoin_economics
 from .real_engines import (
     RealEngineUnavailable,
+    compare_btcdown,
     compare_satd,
     render_comparison_markdown,
+    render_comparison_markdown_btcdown,
 )
 
 
@@ -60,7 +62,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Executa o motor REAL de um projeto irmão e compara com o perfil estilizado",
     )
     p_real.add_argument("--profile", default="satoshi-dollar",
-                        help="Perfil com fatia de motor real (hoje: satoshi-dollar)")
+                        help="Perfil com fatia de motor real (hoje: satoshi-dollar, btcdown-inverse)")
     p_real.add_argument("--out-json", help="Gravar satoshi-bench-real-engine-v1")
     p_real.add_argument("--out-md", help="Gravar relatório Markdown da comparação")
 
@@ -113,18 +115,21 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.command == "real-engine":
-            if args.profile != "satoshi-dollar":
+            if args.profile == "satoshi-dollar":
+                comparison = compare_satd()
+                renderer = render_comparison_markdown
+            elif args.profile == "btcdown-inverse":
+                comparison = compare_btcdown()
+                renderer = render_comparison_markdown_btcdown
+            else:
                 raise RealEngineUnavailable(
                     f"real-engine slice not implemented yet for {args.profile!r}; "
-                    "available: satoshi-dollar"
+                    "available: satoshi-dollar, btcdown-inverse"
                 )
-            comparison = compare_satd()
             if args.out_json:
                 Path(args.out_json).write_text(_dump(comparison), encoding="utf-8")
             if args.out_md:
-                Path(args.out_md).write_text(
-                    render_comparison_markdown(comparison), encoding="utf-8"
-                )
+                Path(args.out_md).write_text(renderer(comparison), encoding="utf-8")
             if not args.out_json and not args.out_md:
                 print(_dump(comparison), end="")
             s = comparison["summary"]

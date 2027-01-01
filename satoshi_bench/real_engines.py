@@ -45,6 +45,7 @@ from .benchmark import (
     _r2,
     _r4,
     evaluate_shock,
+    simulate_sideways_drag,
 )
 
 REAL_ENGINE_SCHEMA = "satoshi-bench-real-engine-v1"
@@ -55,6 +56,11 @@ _SIBLING_ENGINES: dict[str, tuple[str, str, str]] = {
         "satoshi-dollar",
         "prototype/tools/stress_matrix.py",
         "build_stress_matrix",
+    ),
+    "btcdown-inverse": (
+        "btcdown-inverse-token",
+        "simulation/volatility_drag_report.py",
+        "build_volatility_drag_report",
     ),
 }
 
@@ -284,6 +290,225 @@ def render_comparison_markdown(comparison: dict[str, Any]) -> str:
         "where the real engine reports `liquidate`. Deficit ratios agree wherever",
         "both sides are insolvent, because both derive the deficit from the same",
         "post-shock CR.",
+        "",
+        "> " + comparison["honesty"],
+        "",
+    ]
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Item 5, slice 2: btcdown-inverse x BTCDOWN's REAL volatility-drag engine.
+#
+# The sibling's engine is ``simulation/volatility_drag_report.py`` in the
+# ``btcdown-inverse-token`` checkout: exact ``Fraction`` arithmetic for a
+# daily-rebalanced -1x inverse token, with a canonical SHA-256 over its
+# regime report. satoshi-bench executes it (never copies it), verifies its
+# digest independently, and compares, per bench shock, a single-day path
+# through the real engine against the stylized inverse profile. It also
+# runs the bench's own sideways path (+-5% x 30 days) through the real
+# engine and compares the exact drag on both sides.
+#
+# Status mapping for the real engine (it has no liquidation rule): the
+# token is ``insolvent`` only when a daily step wipes it out (factor <= 0,
+# clamped to zero by the engine); otherwise ``healthy``. The stylized
+# profile, by contrast, derives its status from a collateral ratio that
+# moves WITH the BTC price -- for an inverse token that is the wrong
+# direction, which is exactly the divergence this slice documents.
+# ---------------------------------------------------------------------------
+
+
+def _frac_to_r4(value: Fraction) -> str:
+    return _r4(Decimal(value.numerator) / Decimal(value.denominator))
+
+
+def run_btcdown_real_engine(
+    shocks: tuple[Decimal, ...] = DEFAULT_SHOCKS,
+) -> dict[str, Any]:
+    """Run BTCDOWN's real volatility-drag engine and normalize its rows.
+
+    Returns the verified regime report rows, one single-day row per bench
+    shock, and the real engine's exact drag for the bench sideways path.
+    """
+    module, path = _load_engine_module("btcdown-inverse")
+    build = getattr(module, _SIBLING_ENGINES["btcdown-inverse"][2])
+    report = build()
+    _verify_engine_digest(report)
+
+    simulate = module.simulate_inverse_path
+    rows: list[dict[str, Any]] = []
+    for shock in shocks:
+        result = simulate((str(shock),), leverage=-1)
+        # Exact token factor from the engine's exact drag: for a single
+        # day, token_return = drag + (-1 * underlying_return) and the
+        # underlying return is the shock itself.
+        drag = Fraction(result["drag_exact"])
+        token_factor = Fraction(1) + drag - Fraction(shock)
+        wiped = bool(result["wiped_out"])
+        rows.append(
+            {
+                "protocol": "btcdown-inverse",
+                "shock_pct": _r2(shock * Decimal(100)),
+                "inverse_nav_factor": _frac_to_r4(token_factor),
+                "status": "insolvent" if wiped else "healthy",
+                "wiped_out": wiped,
+                "drag_exact": result["drag_exact"],
+            }
+        )
+
+    sideways_path = ("0.05", "-0.05") * 15
+    sideways = simulate(sideways_path, leverage=-1)
+    return {
+        "profile": "btcdown-inverse",
+        "engine_file": str(path),
+        "engine_sha256": report["sha256"],
+        "regimes": [
+            {
+                "regime": r["regime"],
+                "days": r["days"],
+                "drag_exact": r["drag_exact"],
+                "wiped_out": bool(r["wiped_out"]),
+            }
+            for r in report["regimes"]
+        ],
+        "rows": rows,
+        "sideways_drag_exact": sideways["drag_exact"],
+    }
+
+
+def compare_btcdown(
+    shocks: tuple[Decimal, ...] = DEFAULT_SHOCKS,
+) -> dict[str, Any]:
+    """Side-by-side comparison: stylized inverse profile vs BTCDOWN engine."""
+    profile = next(p for p in DEFAULT_PROFILES if p.key == "btcdown-inverse")
+    real = run_btcdown_real_engine(shocks)
+    real_by_shock = {r["shock_pct"]: r for r in real["rows"]}
+
+    rows: list[dict[str, Any]] = []
+    mismatches = 0
+    for shock in shocks:
+        stylized = evaluate_shock(profile, shock)
+        engine = real_by_shock[stylized["shock_pct"]]
+        match = stylized["status"] == engine["status"]
+        if not match:
+            mismatches += 1
+        rows.append(
+            {
+                "shock_pct": stylized["shock_pct"],
+                "stylized_status": stylized["status"],
+                "stylized_post_shock_cr": stylized["post_shock_cr"],
+                "stylized_inverse_nav_factor": stylized["inverse_nav_factor"],
+                "real_engine_status": engine["status"],
+                "real_engine_inverse_nav_factor": engine["inverse_nav_factor"],
+                "real_engine_wiped_out": engine["wiped_out"],
+                "nav_factor_match": (
+                    stylized["inverse_nav_factor"] == engine["inverse_nav_factor"]
+                ),
+                "status_match": match,
+            }
+        )
+
+    bench_sideways = simulate_sideways_drag([Decimal("0.05"), Decimal("-0.05")] * 15)
+    real_drag = Fraction(real["sideways_drag_exact"])
+
+    core: dict[str, Any] = {
+        "schema": REAL_ENGINE_SCHEMA,
+        "profile": "btcdown-inverse",
+        "engine": (
+            "btcdown-inverse-token/simulation/volatility_drag_report.py "
+            "(executed, not copied)"
+        ),
+        "engine_file": real["engine_file"],
+        "engine_report_sha256": real["engine_sha256"],
+        "regimes": real["regimes"],
+        "stylized_profile": {
+            "initial_cr": _r4(profile.initial_cr),
+            "liquidation_cr": _r4(profile.liquidation_cr),
+            "daily_leverage": _r4(profile.daily_leverage),
+        },
+        "summary": {
+            "total_scenarios": len(rows),
+            "status_matches": len(rows) - mismatches,
+            "status_mismatches": mismatches,
+        },
+        "sideways_30d_5pct": {
+            "bench_volatility_drag": bench_sideways["volatility_drag"],
+            "real_engine_drag_exact": real["sideways_drag_exact"],
+            "real_engine_drag_r4": _frac_to_r4(real_drag),
+            # The bench side is published quantized to 4 places, so the
+            # match is judged at that precision; the exact Fraction drag
+            # is recorded above so nothing is hidden by the rounding.
+            "drag_match": _frac_to_r4(real_drag) == bench_sideways["volatility_drag"],
+        },
+        "rows": rows,
+        "honesty": (
+            "Comparative/educational analysis of a sibling prototype's own "
+            "volatility-drag engine. Not a solvency verdict, not a formal "
+            "audit, not financial advice."
+        ),
+    }
+    return {**core, "sha256": hashlib.sha256(_canonical_bytes(core)).hexdigest()}
+
+
+def render_comparison_markdown_btcdown(comparison: dict[str, Any]) -> str:
+    """Render the stylized-vs-real-engine BTCDOWN comparison as Markdown."""
+    s = comparison["summary"]
+    sw = comparison["sideways_30d_5pct"]
+    lines = [
+        "# Satoshi Bench — Real Engine Comparison: btcdown-inverse (BTCDOWN)",
+        "",
+        "Generated by `python -m satoshi_bench.cli real-engine --profile btcdown-inverse`.",
+        "The real-engine column is produced by **executing** the sibling repo's own",
+        "`simulation/volatility_drag_report.py` (`simulate_inverse_path` /",
+        "`build_volatility_drag_report`, exact `Fraction` arithmetic); its regime",
+        "report digest was recomputed and verified independently by satoshi-bench",
+        "before any row was used. Each bench shock is run as a single-day path",
+        "through the real engine.",
+        "",
+        f"- Engine report SHA-256: `{comparison['engine_report_sha256']}`",
+        f"- Comparison SHA-256: `{comparison['sha256']}`",
+        (
+            f"- Stylized profile: initial CR {comparison['stylized_profile']['initial_cr']}, "
+            f"liquidation CR {comparison['stylized_profile']['liquidation_cr']}, "
+            f"daily leverage {comparison['stylized_profile']['daily_leverage']}."
+        ),
+        (
+            f"- Status matches: **{s['status_matches']}/{s['total_scenarios']}** "
+            f"(mismatches: {s['status_mismatches']})."
+        ),
+        (
+            f"- Sideways 30d (+-5%/day) drag: bench {sw['bench_volatility_drag']} vs "
+            f"real engine exact {sw['real_engine_drag_exact']} — "
+            f"{'MATCH' if sw['drag_match'] else '**MISMATCH**'}."
+        ),
+        "",
+        "| BTC shock | Stylized status | Stylized post-CR | Stylized NAV factor | Real engine status | Real NAV factor | Wiped out | Match |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for row in comparison["rows"]:
+        lines.append(
+            f"| {row['shock_pct']}% | {row['stylized_status']} | "
+            f"{row['stylized_post_shock_cr']} | {row['stylized_inverse_nav_factor']} | "
+            f"{row['real_engine_status']} | {row['real_engine_inverse_nav_factor']} | "
+            f"{'yes' if row['real_engine_wiped_out'] else 'no'} | "
+            f"{'yes' if row['status_match'] else '**NO**'} |"
+        )
+    lines += [
+        "",
+        "## Reading the divergence",
+        "",
+        "The inverse NAV factor agrees on every row (1 - shock): for a single",
+        "day, a -1x token's arithmetic is the same on both sides, and the exact",
+        "sideways drag over 30 days of +-5% also matches. The sides diverge on",
+        "the *status rule*: the stylized profile derives status from a",
+        "collateral ratio that moves WITH the BTC price (CR = 2.00 x (1 + shock)),",
+        "so at -70% it reports `liquidate` (post-shock CR 0.60 < 1.00) — but a",
+        "BTC fall is precisely when an inverse token GAINS (NAV factor 1.70).",
+        "The real engine has no liquidation rule at all: the token is only",
+        "wiped out when a single daily rise of +100% or more drives its factor",
+        "to zero. The stylized CR direction is therefore misleading for the",
+        "inverse profile; treat its `liquidate` label on deep BTC falls as a",
+        "stylization artifact, not as engine behaviour.",
         "",
         "> " + comparison["honesty"],
         "",

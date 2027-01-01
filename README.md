@@ -16,7 +16,7 @@ python3 -m satoshi_bench.cli run --out-json report.json --out-html report.html
 ```
 
 ## Honest limitation (updated in v0.2.0)
-`DEFAULT_PROFILES` uses **stylized collateralization and liquidation parameters** for side-by-side comparison. Since v0.2.0, one profile — **`satoshi-dollar`** — can also be run through the sibling repository's **real stress engine** (see *Real Engine Comparison* below); the other four profiles still do **not** execute the full simulation engines or Solidity/Rust contracts of their repositories. Treat all output as comparative/educational analysis, not as a formal audit or financial advice.
+`DEFAULT_PROFILES` uses **stylized collateralization and liquidation parameters** for side-by-side comparison. Since v0.2.0, two profiles — **`satoshi-dollar`** and **`btcdown-inverse`** — can also be run through their sibling repositories' **real engines** (see *Real Engine Comparison* below); the other three profiles still do **not** execute the full simulation engines or Solidity/Rust contracts of their repositories. Treat all output as comparative/educational analysis, not as a formal audit or financial advice.
 
 ## Real Engine Comparison (`v0.2`)
 For `satoshi-dollar`, satoshi-bench loads and **executes** the sibling repo's own `prototype/tools/stress_matrix.py` (exact `Fraction` arithmetic), independently verifies the engine report's SHA-256, and emits a hashed side-by-side comparison (`satoshi-bench-real-engine-v1`) against the stylized profile:
@@ -27,7 +27,16 @@ python3 -m satoshi_bench.cli real-engine --profile satoshi-dollar \
   --out-json real-engine.json --out-md real-engine.md
 ```
 
-Checked-in report: [`docs/real-engine-satoshi-dollar.md`](docs/real-engine-satoshi-dollar.md). Headline finding: at a -15% BTC shock the stylized profile reports `healthy` while SATD's real engine reports `liquidate` — the engine's minimum collateral ratio is 1.50, not the stylized 1.10 (5/6 status matches; post-shock CR agrees on every row). Slices for the remaining profiles are queued.
+Checked-in report: [`docs/real-engine-satoshi-dollar.md`](docs/real-engine-satoshi-dollar.md). Headline finding: at a -15% BTC shock the stylized profile reports `healthy` while SATD's real engine reports `liquidate` — the engine's minimum collateral ratio is 1.50, not the stylized 1.10 (5/6 status matches; post-shock CR agrees on every row).
+
+For `btcdown-inverse`, satoshi-bench executes the sibling repo's own `simulation/volatility_drag_report.py` (exact `Fraction` arithmetic for a daily-rebalanced -1x token), verifies its regime report SHA-256 independently, runs each bench shock as a single-day path through the real engine, and compares the exact 30-day sideways drag on both sides:
+
+```bash
+python3 -m satoshi_bench.cli real-engine --profile btcdown-inverse \
+  --out-json real-engine.json --out-md real-engine.md
+```
+
+Checked-in report: [`docs/real-engine-btcdown-inverse.md`](docs/real-engine-btcdown-inverse.md). Headline finding: the inverse NAV factor (1 − shock) and the exact sideways drag agree on every row, but at a −70% BTC shock the stylized profile reports `liquidate` — its collateral ratio moves *with* the BTC price — while the real engine reports `healthy`, because a BTC fall is exactly when an inverse token gains (NAV factor 1.70); the real engine has no liquidation rule, only wipe-out on a +100% single-day rise (5/6 status matches). Slices for the remaining profiles (`satoshi-mirror`, `bitchem-niv`, and the OnionCoin simulator profile) are queued.
 
 ## License
 MIT
