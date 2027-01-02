@@ -55,7 +55,11 @@ def test_onioncoin_economics_validation():
     import pytest
     with pytest.raises(ValueError, match="qc_signers deve estar entre"):
         simulate_onioncoin_economics(OnionEconomicParams(qc_signers=0))
+    with pytest.raises(ValueError, match="qc_signers deve estar entre"):
+        simulate_onioncoin_economics(OnionEconomicParams(qc_signers=8, validators_total=7))
     with pytest.raises(ValueError, match="max_steps fora do limite"):
         simulate_onioncoin_economics(OnionEconomicParams(max_steps=0))
+    with pytest.raises(ValueError, match="max_steps fora do limite"):
+        simulate_onioncoin_economics(OnionEconomicParams(max_steps=5000))
     with pytest.raises(ValueError, match="tokens_per_step e fee_nano_per_open devem ser positivos"):
         simulate_onioncoin_economics(OnionEconomicParams(fee_nano_per_open=0))
